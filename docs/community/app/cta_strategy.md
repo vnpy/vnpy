@@ -553,6 +553,8 @@ CtaTemplate中以on开头的函数称为回调函数，在编写策略的过程�
         self.bg.update_tick(tick)
 ```
 
+要查看两条实盘行情如何合成一根分钟线，以及何时触发 `on_bar`，请参阅[从两条 tick 到一根分钟线](../info/tick_to_minute_bar.md)。
+
 **on_bar**
 
 * 入参：bar: BarData
