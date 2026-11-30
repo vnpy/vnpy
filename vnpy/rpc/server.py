@@ -2,6 +2,10 @@
 ZeroMQ RPC server.
 """
 
+import builtins
+import datetime
+import decimal
+import io
 import pickle
 import threading
 import traceback
@@ -11,6 +15,39 @@ from collections.abc import Callable
 import zmq
 
 from .common import HEARTBEAT_TOPIC, HEARTBEAT_INTERVAL
+
+
+# Classes that are safe to reconstruct from an untrusted pickle stream.
+# Anything outside this whitelist (e.g. os.system, subprocess.Popen) is rejected,
+# which prevents arbitrary code execution via recv_pyobj on the request socket.
+_SAFE_CLASSES: set[tuple[str, str]] = {
+    ("datetime", "datetime"),
+    ("datetime", "date"),
+    ("datetime", "time"),
+    ("datetime", "timedelta"),
+    ("decimal", "Decimal"),
+}
+_SAFE_BUILTINS: set[str] = {
+    "list", "dict", "tuple", "set", "frozenset", "str", "bytes",
+    "bytearray", "int", "float", "bool", "complex",
+}
+
+
+class _RestrictedUnpickler(pickle.Unpickler):
+    """Unpickler that only allows a whitelist of safe, side-effect-free classes."""
+
+    def find_class(self, module: str, name: str) -> object:
+        if module == "builtins" and name in _SAFE_BUILTINS:
+            return getattr(builtins, name)
+        if (module, name) in _SAFE_CLASSES:
+            return getattr({"datetime": datetime, "decimal": decimal}[module], name)
+        raise pickle.UnpicklingError(f"Forbidden class during unpickling: {module}.{name}")
+
+
+def _safe_recv_pyobj(socket: zmq.Socket) -> object:
+    """Receive and unpickle data from the socket using the restricted unpickler."""
+    data: bytes = socket.recv()
+    return _RestrictedUnpickler(io.BytesIO(data)).load()
 
 
 class RpcServer:
@@ -104,8 +141,9 @@ class RpcServer:
             if not n:
                 continue
 
-            # Receive request data from Reply socket
-            req: tuple[str, tuple[object, ...], dict[str, object]] = self._socket_rep.recv_pyobj()
+            # Receive request data from Reply socket using the restricted unpickler
+            # so an attacker-controlled payload cannot trigger code execution.
+            req: tuple[str, tuple[object, ...], dict[str, object]] = _safe_recv_pyobj(self._socket_rep)
 
             # Get function name and parameters
             name: str
