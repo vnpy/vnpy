@@ -264,6 +264,15 @@ class BarGenerator:
 
             turnover_change: float = tick.turnover - self.last_tick.turnover
             self.bar.turnover += max(turnover_change, 0)
+        elif self.bar:
+            # First tick ever: there is no previous tick to diff against, but the
+            # tick's own (possibly day-level) extremes still need to be reflected
+            # in this bar, otherwise a new-minute bar whose first tick carries the
+            # day extreme would miss it (see issue #3816).
+            if tick.high_price != 0:
+                self.bar.high_price = max(self.bar.high_price, tick.high_price)
+            if tick.low_price != 0:
+                self.bar.low_price = min(self.bar.low_price, tick.low_price)
 
         self.last_tick = tick
 
