@@ -207,7 +207,7 @@ def test_bar_generator_ignores_unchanged_day_extreme_on_a_new_minute() -> None:
     assert bar.low_price == 102
 
 
-def test_bar_generator_ignores_day_extreme_and_cumulative_totals_on_the_first_tick() -> None:
+def test_bar_generator_absorbs_day_extreme_but_ignores_cumulative_totals_on_the_first_tick() -> None:
     generator: BarGenerator = BarGenerator(lambda bar: None)
 
     generator.update_tick(_fake_tick(
@@ -222,8 +222,8 @@ def test_bar_generator_ignores_day_extreme_and_cumulative_totals_on_the_first_ti
     bar: BarData | None = generator.generate()
 
     assert bar is not None
-    assert bar.high_price == 100
-    assert bar.low_price == 100
+    assert bar.high_price == 120
+    assert bar.low_price == 80
     assert bar.volume == 0
     assert bar.turnover == 0
 
