@@ -1,3 +1,7 @@
+"""
+Launch VeighNa Trader with CTP, CTA strategy, backtesting, and data manager.
+"""
+
 from vnpy.event import EventEngine
 
 from vnpy.trader.engine import MainEngine
@@ -8,7 +12,6 @@ from vnpy_ctp import CtpGateway
 # from vnpy_mini import MiniGateway
 # from vnpy_femas import FemasGateway
 # from vnpy_sopt import SoptGateway
-# from vnpy_uft import UftGateway
 # from vnpy_esunny import EsunnyGateway
 # from vnpy_xtp import XtpGateway
 # from vnpy_tora import ToraStockGateway, ToraOptionGateway
@@ -37,7 +40,9 @@ from vnpy_datamanager import DataManagerApp
 
 
 def main():
-    """"""
+    """
+    Create the main window with CTP, CTA strategy, CTA backtester, and data manager.
+    """
     qapp = create_qapp()
 
     event_engine = EventEngine()

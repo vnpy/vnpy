@@ -1,3 +1,140 @@
+# 4.5.0版本
+
+## 新增
+
+1. vnpy_ctabacktester的回测配置按策略名分组保存，切换策略时自动恢复；没有历史配置时回到界面初始值
+
+## 调整
+
+1. 交易接口、功能模块、数据库和数据服务补充公开接口文档与类型注解，增加离线测试并纳入持续集成
+2. vnpy.alpha的cs_rank改为横截面百分位排名
+3. 重构vnpy.alpha的因子和信号绩效分析，移除alphalens-reloaded
+4. vnpy.alpha回测增加fill_price参数，新增vwap撮合模式支持
+5. 标签周期解析支持ts_delay的任意价格字段
+6. 重构vnpy.alpha的ts_mean、ts_std、ts_rank、ts_argmax、ts_argmin、ts_quantile函数，大幅优化性能
+7. vnpy_polygon改名为vnpy_massive，通过Massive REST获取美股K线
+8. vnpy_mini更新API至1.7.7、交易API至1.7.7
+9. vnpy_tap更新API至9.3.1.11、交易API至9.3.9.18
+10. vnpy_ctp增加登录时的ProductInfo产品信息传参支持
+11. vnpy_ctp的MdApi.subscribeMarketData支持一次传入合约列表
+12. vnpy_ctp的纯ASCII字符串的编码转换不再走GBK
+13. vnpy_ib更新API至10.45.1
+
+## 修复
+
+1. 修复界面时间列点击无法排序的问题（TimeCell写入时间戳）
+2. 修复vnpy.alpha的ta_rsi、ta_atr在多合约数据上串算的问题，改为按合约分别计算
+3. 修复BarGenerator.update_tick，最高价和最低价只反映相对上一笔Tick的变化
+4. 修复RPC的主题过滤，并保持心跳，避免发布套接字卡住
+5. vnpy_ctp在init、join、exit、release期间释放GIL，避免退出死锁
+6. vnpy_ctp行情毫秒不足三位时补零
+7. vnpy_ctp确保本地SUBMITTING先于该笔柜台回报入队
+8. vnpy_femas修正委托时间字段名
+9. vnpy_rohon补上Windows运行库，并修正Linux rpath
+10. vnpy_sqlite读取时把带时区的查询起止时间转成朴素时间
+11. vnpy_questdb将空的database.host和localhost改为127.0.0.1，避免Windows上连接超时
+12. vnpy_tushare日线下载使用trade_date
+13. vnpy_tushare分钟和小时数据满页后按最早时间再向前翻页，避免重复请求同一页
+14. vnpy_xt将深圳创业板合约识别为股票
+15. vnpy_portfoliostrategy的分钟K线按完整分钟切片
+
+
+# 4.4.0版本
+
+## 新增
+
+1. 新增微信通知功能，支持基于微信iLink协议的扫码绑定、消息推送、推送间隔配置和会话过期提示
+2. MainEngine新增send_notification函数，支持统一通过邮件和微信渠道发送通知
+3. vnpy.alpha增加自定义表达式函数注册机制register_functions
+4. vnpy.alpha增加数据处理函数：process_replace_inf、process_ts_norm、process_drop_feature、process_cs_fill_na
+5. DataProxy增加更多运算符支持：反向加减乘除、整除、取模、幂运算、负号和不等于比较
+6. 新增用于对接QuestDB高性能时序数据库的vnpy_questdb模块
+7. vnpy_esunny重构调整为基于易盛启明星V9 API接口开发，支持期货和黄金TD交易
+
+## 调整
+
+1. vnpy.alpha改进数据集、处理器、模型和回测相关实现，优化类型提示和数据处理流程
+2. DataProxy的比较运算结果统一返回pl.Int32，并补充相关单元测试
+3. 微信通知增加推送间隔控制，间隔内的新消息会暂存并合并发送
+4. 替换send_email为新的send_notification消息发送函数：vnpy_ctastrategy / vnpy_portfoliostrategy / vnpy_spreadtrading / vnpy_scripttrader
+5. vnpy_tora更新升级：行情API至v1.0.9_20250825、股票API至v4.1.6_20251121、期权API至v1.3.4_20230908
+6. vnpy_ctp中对于因为报单提交被拒绝导致的撤单状态，调整映射为拒单状态
+7. vnpy_ctp调整特殊情况撤单（非交易时段、资金不足等）的日志输出
+8. vnpy_rohon更新升级至6.7.2版本的底层API
+9. vnpy_tts更新升级至6.7.11版本的底层API，并增加Mac OS支持
+
+## 修复
+
+1. 修复loguru日志格式化错误
+2. vnpy.alpha修复AlphaLab查询信号文件路径错误的问题
+3. vnpy_rqdata修复下载数据时，由于end没有时区信息下载报错的问题
+4. vnpy_rqdata修复由于没有成交，导致实时行情中字段缺失的问题
+5. vnpy_tora修复Fens服务器登录的问题
+6. vnpy_spreadtrading修复算法成交判断中的四舍五入误差问题
+
+
+# 4.3.0版本
+
+## 新增
+
+1. vnpy.alpha增加WorldQuant的Alpha 101因子特征数据集
+
+## 调整
+
+1. vnpy_sec/vnpy_esunny升级适配4.0版本
+2. vnpy_ctabacktester的策略代码编辑功能支持cursor和pycharm编辑器
+3. vnpy_ctastrategy的回测引擎，增加RGR绩效统计指标（感谢上弦之月贡献）
+4. ArrayManager增加对于指标计算函数重载（Function Overload）的类型提示声明
+5. vnpy_ctp增加特殊情况撤单（非交易时段、资金不足等）的日志输出
+6. DataProxy的所有比较运算，直接返回pl.Int32（而不是Bool）
+7. 重构ts_slope / ts_rsquare / ts_resi算子函数
+
+## 修复
+
+1. vnpy_ib修复查询历史数据问题（query_history函数增加查询锁解决多线程冲突问题）
+2. vnpy_optionmaster修复深度虚值期权的隐含波动率计算收敛问题
+
+
+# 4.2.0版本
+
+## 新增
+
+1. vnpy_riskmanager模块重构
+    a. 采用插件式设计，提供标准化风控规则开发模板
+    b. 支持中国期货程序化交易系统监管要求中的风控规则
+    c. 输出拦截日志后播放提示声音，目前仅支持Windows系统
+    d. 使用系统托盘栏图标，弹出交易风控拦截日志气泡框
+    e. 提供Cython版本的风控规则开发模板以及具体规则实现
+    f. 支持自动扫描加载用户自定义风控规则（放置于Trader目录下的rules文件夹中）
+2. vnpy_polygon数据服务接口，支持海外股票、期货、期权等资产品种的历史数据获取
+
+## 调整
+
+1. vnpy_ctp更新底层API到6.7.11（生产和测试统一版本）
+2. vnpy_dolphindb升级适配4.0版本
+3. vnpy_tqsdk简化时间戳的格式化方法，提高效率
+4. vnpy_sqlite支持使用配置文件中声明的数据文件
+5. vnpy_taos优化get_bar_overview和get_tick_overview函数性能（直接访问超级表的tags）
+6. vnpy_spreadtrading / vnpy_portfoliostrategy / vnpy_scripttrader 注册模块日志输出到日志引擎
+7. vnpy_optionmaster优化定价模型中期权最小价值边界判断的逻辑
+8. 全局配置中的log.level改为INFO（10），默认启用详细日志记录输出
+9. MainEngine增加交易功能函数的调用日志输出
+10. vnpy.alpha中的Dataset增加process_data函数，便于测试不同数据处理器的效果
+11. vnpy_ib更新支持ibapi至10.40.1版本
+
+
+## 修复
+
+1. vnpy_gm修复中金所和大商所合约代码转换的问题
+2. vnpy_rqdata修复RqdataGateway中的行情订阅函数错误问题
+3. vnpy_optionmaster修复关闭窗口时的异常报错
+4. vnpy_portfoliostrategy修复遗传算法参数优化中的调用传参问题
+5. 修复Linux系统上的sdist安装问题：vnpy_mini / vnpy_sopt / vnpy_rohon / vnpy_tap / vnpy_tts
+6. vnpy_xt修复XtGateway断线重连时的传参错误
+7. vnpy_optionmaster修复black-76模型中theta计算公式的问题
+8. vnpy_postgresql修复写入主键冲突时数据不会更新的问题
+
+
 # 4.1.0版本
 
 # 新增

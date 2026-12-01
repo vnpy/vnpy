@@ -4,16 +4,20 @@ Basic widgets for UI.
 
 import csv
 import platform
+import time
 from enum import Enum
-from typing import cast, Any
+from io import BytesIO
+from typing import TextIO, cast, Any
 from copy import copy
 from tzlocal import get_localzone_name
 from datetime import datetime
 from importlib import metadata
 
+import qrcode
+
 from .qt import QtCore, QtGui, QtWidgets, Qt
 from ..constant import Direction, Exchange, Offset, OrderType
-from ..engine import MainEngine, Event, EventEngine
+from ..engine import MainEngine, Event, EventEngine, WechatEngine
 from ..event import (
     EVENT_QUOTE,
     EVENT_TICK,
@@ -36,13 +40,21 @@ from ..object import (
 from ..utility import load_json, save_json, get_digits, ZoneInfo
 from ..setting import SETTING_FILENAME, SETTINGS
 from ..locale import _
+from ..wechat import (
+    Credentials,
+    WeixinError,
+    WeixinTimeout,
+    poll,
+    request_qrcode,
+    wait_for_login,
+)
 
 
-COLOR_LONG = QtGui.QColor("red")
-COLOR_SHORT = QtGui.QColor("green")
-COLOR_BID = QtGui.QColor(255, 174, 201)
-COLOR_ASK = QtGui.QColor(160, 255, 160)
-COLOR_BLACK = QtGui.QColor("black")
+COLOR_LONG: QtGui.QColor = QtGui.QColor("red")
+COLOR_SHORT: QtGui.QColor = QtGui.QColor("green")
+COLOR_BID: QtGui.QColor = QtGui.QColor(255, 174, 201)
+COLOR_ASK: QtGui.QColor = QtGui.QColor(160, 255, 160)
+COLOR_BLACK: QtGui.QColor = QtGui.QColor("black")
 
 
 class BaseCell(QtWidgets.QTableWidgetItem):
@@ -51,7 +63,9 @@ class BaseCell(QtWidgets.QTableWidgetItem):
     """
 
     def __init__(self, content: Any, data: Any) -> None:
-        """"""
+        """
+        Initialize the cell text and stored data.
+        """
         super().__init__()
 
         self._text: str = ""
@@ -90,7 +104,9 @@ class EnumCell(BaseCell):
     """
 
     def __init__(self, content: Enum, data: Any) -> None:
-        """"""
+        """
+        Initialize the enum cell.
+        """
         super().__init__(content, data)
 
     def set_content(self, content: Any, data: Any) -> None:
@@ -107,7 +123,9 @@ class DirectionCell(EnumCell):
     """
 
     def __init__(self, content: Enum, data: Any) -> None:
-        """"""
+        """
+        Initialize the direction cell.
+        """
         super().__init__(content, data)
 
     def set_content(self, content: Any, data: Any) -> None:
@@ -128,7 +146,9 @@ class BidCell(BaseCell):
     """
 
     def __init__(self, content: Any, data: Any) -> None:
-        """"""
+        """
+        Initialize the bid cell color.
+        """
         super().__init__(content, data)
 
         self.setForeground(COLOR_BID)
@@ -140,7 +160,9 @@ class AskCell(BaseCell):
     """
 
     def __init__(self, content: Any, data: Any) -> None:
-        """"""
+        """
+        Initialize the ask cell color.
+        """
         super().__init__(content, data)
 
         self.setForeground(COLOR_ASK)
@@ -152,7 +174,9 @@ class PnlCell(BaseCell):
     """
 
     def __init__(self, content: Any, data: Any) -> None:
-        """"""
+        """
+        Initialize the pnl cell.
+        """
         super().__init__(content, data)
 
     def set_content(self, content: Any, data: Any) -> None:
@@ -173,14 +197,18 @@ class TimeCell(BaseCell):
     Cell used for showing time string from datetime object.
     """
 
-    local_tz = ZoneInfo(get_localzone_name())
+    local_tz: ZoneInfo = ZoneInfo(get_localzone_name())
 
     def __init__(self, content: Any, data: Any) -> None:
-        """"""
+        """
+        Initialize the time cell.
+        """
         super().__init__(content, data)
 
     def set_content(self, content: datetime | None, data: Any) -> None:
-        """"""
+        """
+        Set the cell text to the local time with milliseconds.
+        """
         if content is None:
             return
 
@@ -193,8 +221,10 @@ class TimeCell(BaseCell):
         else:
             timestamp = f"{timestamp}.000"
 
+        self._text = timestamp
         self.setText(timestamp)
-        self._data = data
+        # 单元格绑定的业务对象没有统一类型
+        self._data: Any = data
 
 
 class DateCell(BaseCell):
@@ -203,16 +233,21 @@ class DateCell(BaseCell):
     """
 
     def __init__(self, content: Any, data: Any) -> None:
-        """"""
+        """
+        Initialize the date cell.
+        """
         super().__init__(content, data)
 
     def set_content(self, content: Any, data: Any) -> None:
-        """"""
+        """
+        Set the cell text to the calendar date.
+        """
         if content is None:
             return
 
         self.setText(content.strftime("%Y-%m-%d"))
-        self._data = data
+        # 单元格绑定的业务对象没有统一类型
+        self._data: Any = data
 
 
 class MsgCell(BaseCell):
@@ -221,7 +256,9 @@ class MsgCell(BaseCell):
     """
 
     def __init__(self, content: str, data: Any) -> None:
-        """"""
+        """
+        Initialize a left-aligned message cell.
+        """
         super().__init__(content, data)
         self.setTextAlignment(QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.AlignmentFlag.AlignVCenter)
 
@@ -239,7 +276,9 @@ class BaseMonitor(QtWidgets.QTableWidget):
     signal: QtCore.Signal = QtCore.Signal(Event)
 
     def __init__(self, main_engine: MainEngine, event_engine: EventEngine) -> None:
-        """"""
+        """
+        Initialize the monitor table and register its events.
+        """
         super().__init__()
 
         self.main_engine: MainEngine = main_engine
@@ -251,7 +290,9 @@ class BaseMonitor(QtWidgets.QTableWidget):
         self.register_event()
 
     def init_ui(self) -> None:
-        """"""
+        """
+        Initialize the table and the right-click menu.
+        """
         self.init_table()
         self.init_menu()
 
@@ -300,7 +341,8 @@ class BaseMonitor(QtWidgets.QTableWidget):
             self.setSortingEnabled(False)
 
         # Update data into table.
-        data = event.data
+        # 事件载荷由各监控表决定，无法静态命名
+        data: Any = event.data
 
         if not self.data_key:
             self.insert_new_row(data)
@@ -323,10 +365,13 @@ class BaseMonitor(QtWidgets.QTableWidget):
         self.insertRow(0)
 
         row_cells: dict = {}
+        column: int
+        header: str
         for column, header in enumerate(self.headers.keys()):
             setting: dict = self.headers[header]
 
-            content = data.__getattribute__(header)
+            # 表头字段的运行时取值无法静态命名
+            content: Any = data.__getattribute__(header)
             cell: QtWidgets.QTableWidgetItem = setting["cell"](content, data)
             self.setItem(0, column, cell)
 
@@ -342,10 +387,13 @@ class BaseMonitor(QtWidgets.QTableWidget):
         Update an old row in table.
         """
         key: str = data.__getattribute__(self.data_key)
-        row_cells = self.cells[key]
+        row_cells: dict = self.cells[key]
 
+        header: str
+        cell: BaseCell
         for header, cell in row_cells.items():
-            content = data.__getattribute__(header)
+            # 表头字段的运行时取值无法静态命名
+            content: Any = data.__getattribute__(header)
             cell.set_content(content, data)
 
     def resize_columns(self) -> None:
@@ -358,23 +406,28 @@ class BaseMonitor(QtWidgets.QTableWidget):
         """
         Save table data into a csv file
         """
+        path: str
         path, __ = QtWidgets.QFileDialog.getSaveFileName(
             self, _("保存数据"), "", "CSV(*.csv)")
 
         if not path:
             return
 
+        f: TextIO
         with open(path, "w") as f:
-            writer = csv.writer(f, lineterminator="\n")
+            # csv.writer 的返回类型是私有类，无法稳定命名
+            writer: Any = csv.writer(f, lineterminator="\n")
 
             headers: list = [d["display"] for d in self.headers.values()]
             writer.writerow(headers)
 
+            row: int
             for row in range(self.rowCount()):
                 if self.isRowHidden(row):
                     continue
 
                 row_data: list = []
+                column: int
                 for column in range(self.columnCount()):
                     item: QtWidgets.QTableWidgetItem | None = self.item(row, column)
                     if item:
@@ -390,14 +443,18 @@ class BaseMonitor(QtWidgets.QTableWidget):
         self.menu.popup(QtGui.QCursor.pos())
 
     def save_setting(self) -> None:
-        """"""
+        """
+        Save the table column layout.
+        """
         settings: QtCore.QSettings = QtCore.QSettings(self.__class__.__name__, "custom")
         settings.setValue("column_state", self.horizontalHeader().saveState())
 
     def load_setting(self) -> None:
-        """"""
+        """
+        Restore the table column layout.
+        """
         settings: QtCore.QSettings = QtCore.QSettings(self.__class__.__name__, "custom")
-        column_state = settings.value("column_state")
+        column_state: QtCore.QByteArray = settings.value("column_state")
 
         if isinstance(column_state, QtCore.QByteArray):
             self.horizontalHeader().restoreState(column_state)
@@ -602,7 +659,9 @@ class ConnectDialog(QtWidgets.QDialog):
     """
 
     def __init__(self, main_engine: MainEngine, gateway_name: str) -> None:
-        """"""
+        """
+        Initialize the gateway connection dialog.
+        """
         super().__init__()
 
         self.main_engine: MainEngine = main_engine
@@ -614,7 +673,9 @@ class ConnectDialog(QtWidgets.QDialog):
         self.init_ui()
 
     def init_ui(self) -> None:
-        """"""
+        """
+        Build the gateway connection form.
+        """
         self.setWindowTitle(_("连接{}").format(self.gateway_name))
 
         # Default setting provides field name, field data type and field default value.
@@ -627,6 +688,9 @@ class ConnectDialog(QtWidgets.QDialog):
         form: QtWidgets.QFormLayout = QtWidgets.QFormLayout()
 
         if default_setting:
+            field_name: str
+            # 网关默认配置的字段值类型不固定
+            field_value: Any
             for field_name, field_value in default_setting.items():
                 field_type: type = type(field_value)
 
@@ -635,7 +699,7 @@ class ConnectDialog(QtWidgets.QDialog):
                     combo.addItems(field_value)
 
                     if field_name in loaded_setting:
-                        saved_value = loaded_setting[field_name]
+                        saved_value: str = loaded_setting[field_name]
                         ix: int = combo.findText(saved_value)
                         combo.setCurrentIndex(ix)
 
@@ -670,11 +734,15 @@ class ConnectDialog(QtWidgets.QDialog):
         """
         setting: dict = {}
 
+        field_name: str
+        tp: tuple[QtWidgets.QWidget, type]
         for field_name, tp in self.widgets.items():
+            widget: QtWidgets.QWidget
+            field_type: type
             widget, field_type = tp
             if field_type is list:
                 combo: QtWidgets.QComboBox = cast(QtWidgets.QComboBox, widget)
-                field_value = str(combo.currentText())
+                field_value: str = str(combo.currentText())
             else:
                 line: QtWidgets.QLineEdit = cast(QtWidgets.QLineEdit, widget)
                 try:
@@ -697,7 +765,9 @@ class TradingWidget(QtWidgets.QWidget):
     signal_tick: QtCore.Signal = QtCore.Signal(Event)
 
     def __init__(self, main_engine: MainEngine, event_engine: EventEngine) -> None:
-        """"""
+        """
+        Initialize the manual trading widget.
+        """
         super().__init__()
 
         self.main_engine: MainEngine = main_engine
@@ -710,7 +780,9 @@ class TradingWidget(QtWidgets.QWidget):
         self.register_event()
 
     def init_ui(self) -> None:
-        """"""
+        """
+        Build the order form and market depth display.
+        """
         self.setFixedWidth(300)
 
         # Trading function area
@@ -854,12 +926,16 @@ class TradingWidget(QtWidgets.QWidget):
         return label
 
     def register_event(self) -> None:
-        """"""
+        """
+        Register the handler for tick events.
+        """
         self.signal_tick.connect(self.process_tick_event)
         self.event_engine.register(EVENT_TICK, self.signal_tick.emit)
 
     def process_tick_event(self, event: Event) -> None:
-        """"""
+        """
+        Update the depth display from a matching tick.
+        """
         tick: TickData = event.data
         if tick.vt_symbol != self.vt_symbol:
             return
@@ -1015,13 +1091,16 @@ class TradingWidget(QtWidgets.QWidget):
         Cancel all active orders.
         """
         order_list: list[OrderData] = self.main_engine.get_all_active_orders()
+        order: OrderData
         for order in order_list:
             req: CancelRequest = order.create_cancel_request()
             self.main_engine.cancel_order(req, order.gateway_name)
 
     def update_with_cell(self, cell: BaseCell) -> None:
-        """"""
-        data = cell.get_data()
+        """
+        Fill the order form from a table cell.
+        """
+        data: TickData | PositionData = cell.get_data()
 
         self.symbol_line.setText(data.symbol)
         self.exchange_combo.setCurrentIndex(
@@ -1093,6 +1172,9 @@ class ContractManager(QtWidgets.QWidget):
     }
 
     def __init__(self, main_engine: MainEngine, event_engine: EventEngine) -> None:
+        """
+        Initialize the contract query window.
+        """
         super().__init__()
 
         self.main_engine: MainEngine = main_engine
@@ -1101,7 +1183,9 @@ class ContractManager(QtWidgets.QWidget):
         self.init_ui()
 
     def init_ui(self) -> None:
-        """"""
+        """
+        Build the contract filter and result table.
+        """
         self.setWindowTitle(_("合约查询"))
         self.resize(1000, 600)
 
@@ -1112,6 +1196,8 @@ class ContractManager(QtWidgets.QWidget):
         self.button_show.clicked.connect(self.show_contracts)
 
         labels: list = []
+        name: str
+        display: str
         for name, display in self.headers.items():
             label: str = f"{display}\n{name}"
             labels.append(label)
@@ -1150,7 +1236,11 @@ class ContractManager(QtWidgets.QWidget):
         self.contract_table.clearContents()
         self.contract_table.setRowCount(len(contracts))
 
+        row: int
+        contract: ContractData
         for row, contract in enumerate(contracts):
+            column: int
+            name: str
             for column, name in enumerate(self.headers.keys()):
                 value: Any = getattr(contract, name)
 
@@ -1175,7 +1265,9 @@ class AboutDialog(QtWidgets.QDialog):
     """
 
     def __init__(self, main_engine: MainEngine, event_engine: EventEngine) -> None:
-        """"""
+        """
+        Initialize the about dialog.
+        """
         super().__init__()
 
         self.main_engine: MainEngine = main_engine
@@ -1184,7 +1276,9 @@ class AboutDialog(QtWidgets.QDialog):
         self.init_ui()
 
     def init_ui(self) -> None:
-        """"""
+        """
+        Show platform and dependency version information.
+        """
         self.setWindowTitle(_("关于VeighNa Trader"))
 
         from ... import __version__ as vnpy_version
@@ -1218,11 +1312,13 @@ class AboutDialog(QtWidgets.QDialog):
 
 class GlobalDialog(QtWidgets.QDialog):
     """
-    Start connection of a certain gateway.
+    Edit global configuration.
     """
 
     def __init__(self) -> None:
-        """"""
+        """
+        Initialize the global configuration dialog.
+        """
         super().__init__()
 
         self.widgets: dict[str, tuple[QtWidgets.QLineEdit, type]] = {}
@@ -1230,7 +1326,9 @@ class GlobalDialog(QtWidgets.QDialog):
         self.init_ui()
 
     def init_ui(self) -> None:
-        """"""
+        """
+        Build the form from the current global settings.
+        """
         self.setWindowTitle(_("全局配置"))
         self.setMinimumWidth(800)
 
@@ -1240,6 +1338,8 @@ class GlobalDialog(QtWidgets.QDialog):
         # Initialize line edits and form layout based on setting.
         form: QtWidgets.QFormLayout = QtWidgets.QFormLayout()
 
+        field_name: str
+        field_value: object
         for field_name, field_value in settings.items():
             field_type: type = type(field_value)
             widget: QtWidgets.QLineEdit = QtWidgets.QLineEdit(str(field_value))
@@ -1267,7 +1367,11 @@ class GlobalDialog(QtWidgets.QDialog):
         Get setting value from line edits and update global setting file.
         """
         settings: dict = {}
+        field_name: str
+        tp: tuple[QtWidgets.QLineEdit, type]
         for field_name, tp in self.widgets.items():
+            widget: QtWidgets.QLineEdit
+            field_type: type
             widget, field_type = tp
             value_text: str = widget.text()
 
@@ -1290,3 +1394,421 @@ class GlobalDialog(QtWidgets.QDialog):
 
         save_json(SETTING_FILENAME, settings)
         self.accept()
+
+
+class WechatWorker(QtCore.QThread):
+    """
+    Background worker for two-phase WeChat binding: QR-code login first,
+    then wait for the user's first inbound message to capture user info.
+    """
+
+    signal_qr_ready: QtCore.Signal = QtCore.Signal(str)
+    signal_waiting_message: QtCore.Signal = QtCore.Signal()
+    signal_bound: QtCore.Signal = QtCore.Signal(object, object)
+    signal_failed: QtCore.Signal = QtCore.Signal(str)
+
+    def __init__(self) -> None:
+        """
+        Initialize the WeChat binding worker.
+        """
+        super().__init__()
+
+        self._stop: bool = False
+
+    def stop(self) -> None:
+        """Request the worker loop to terminate at the next checkpoint."""
+        self._stop = True
+
+    def run(self) -> None:
+        """
+        Log in with a QR code and wait for the first inbound message.
+        """
+        exc: Exception
+        try:
+            deadline: float = time.monotonic() + 600.0      # wait for 10 minutes
+
+            # Phase 1: request QR-code and wait for user confirmation
+            creds: Credentials | None = None
+            while not self._stop and time.monotonic() < deadline:
+                try:
+                    qrcode_value: str
+                    scan_url: str
+                    qrcode_value, scan_url = request_qrcode()
+                    self.signal_qr_ready.emit(scan_url)
+
+                    creds = wait_for_login(
+                        qrcode_value,
+                        deadline,
+                    )
+                    if creds is not None:
+                        break
+                except WeixinTimeout:
+                    continue
+
+            if self._stop or creds is None:
+                self.signal_failed.emit(_("扫码超时或被取消"))
+                return
+
+            # Phase 2: long-poll inbound messages until the first one arrives
+            self.signal_waiting_message.emit()
+            sync_buf: str = ""
+            while not self._stop and time.monotonic() < deadline:
+                try:
+                    user_ids: list[str]
+                    user_ids, sync_buf = poll(
+                        creds,
+                        sync_buf,
+                    )
+                    if user_ids:
+                        self.signal_bound.emit(creds, user_ids[0])
+                        return
+                except WeixinTimeout:
+                    continue
+
+            self.signal_failed.emit(_("等待首条消息超时"))
+        except WeixinError as exc:
+            self.signal_failed.emit(str(exc))
+        except Exception as exc:
+            self.signal_failed.emit(str(exc))
+
+
+class WechatDialog(QtWidgets.QDialog):
+    """
+    WeChat binding dialog: shows status when bound, drives the scan and
+    first-message flow when not bound.
+    """
+
+    def __init__(self, main_engine: MainEngine, event_engine: EventEngine) -> None:
+        """
+        Initialize the WeChat binding dialog.
+        """
+        super().__init__()
+
+        self.main_engine: MainEngine = main_engine
+        self.event_engine: EventEngine = event_engine
+        self.wechat_engine: WechatEngine = cast(WechatEngine, main_engine.get_engine("wechat"))
+
+        self.worker: WechatWorker | None = None
+
+        self.init_ui()
+        self.refresh_status()
+
+    def init_ui(self) -> None:
+        """
+        Build the stacked pages of the binding dialog.
+        """
+        self.setWindowTitle(_("微信通知"))
+        self.setMinimumWidth(380)
+
+        # Create Stacked Widget
+        self.stack: QtWidgets.QStackedWidget = QtWidgets.QStackedWidget()
+
+        # Create pages
+        self.page_status: QtWidgets.QWidget = self._create_status_page()
+        self.page_loading: QtWidgets.QWidget = self._create_loading_page()
+        self.page_qr: QtWidgets.QWidget = self._create_qr_page()
+        self.page_waiting: QtWidgets.QWidget = self._create_waiting_page()
+        self.page_result: QtWidgets.QWidget = self._create_result_page()
+
+        self.stack.addWidget(self.page_status)
+        self.stack.addWidget(self.page_loading)
+        self.stack.addWidget(self.page_qr)
+        self.stack.addWidget(self.page_waiting)
+        self.stack.addWidget(self.page_result)
+
+        vbox: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
+        vbox.addWidget(self.stack)
+        self.setLayout(vbox)
+
+    def _create_status_page(self) -> QtWidgets.QWidget:
+        """Create the status page."""
+        page: QtWidgets.QWidget = QtWidgets.QWidget()
+
+        # Status area
+        group_status: QtWidgets.QGroupBox = QtWidgets.QGroupBox(_("账号状态"))
+        self.status_label: QtWidgets.QLabel = QtWidgets.QLabel()
+        self.status_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+
+        # Info form layout
+        self.info_widget: QtWidgets.QWidget = QtWidgets.QWidget()
+        self.info_form: QtWidgets.QFormLayout = QtWidgets.QFormLayout()
+        self.info_form.setLabelAlignment(QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignVCenter)
+        self.info_widget.setLayout(self.info_form)
+
+        self.bot_id_label: QtWidgets.QLabel = QtWidgets.QLabel()
+        self.bot_id_label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.bot_id_label.setWordWrap(True)
+
+        self.user_id_label: QtWidgets.QLabel = QtWidgets.QLabel()
+        self.user_id_label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.user_id_label.setWordWrap(True)
+
+        self.gateway_label: QtWidgets.QLabel = QtWidgets.QLabel()
+        self.gateway_label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.gateway_label.setWordWrap(True)
+
+        self.interval_spin: QtWidgets.QSpinBox = QtWidgets.QSpinBox()
+        self.interval_spin.setRange(1, 8640)
+        interval_tip: str = _(
+            "控制两次微信推送之间的间隔时间。\n"
+            "间隔内的新消息会暂存，并在下次推送时合并发送。\n"
+            "用户每发送 1 条消息，机器人可在 24 小时内推送 10 条；超限后需用户再次发送消息才能恢复。"
+        )
+        self.interval_spin.setSuffix(_(" 秒"))
+        self.interval_spin.setToolTip(interval_tip)
+        self.interval_spin.valueChanged.connect(self.change_interval)
+
+        self.interval_spin.setValue(self.wechat_engine.send_interval)
+        self.info_form.addRow("Bot ID：", self.bot_id_label)
+        self.info_form.addRow(_("用户 ID："), self.user_id_label)
+        self.info_form.addRow(_("网关："), self.gateway_label)
+
+        group_setting: QtWidgets.QGroupBox = QtWidgets.QGroupBox(_("推送设置"))
+        setting_form: QtWidgets.QFormLayout = QtWidgets.QFormLayout()
+        setting_form.setLabelAlignment(QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignVCenter)
+        setting_form.addRow(_("推送间隔："), self.interval_spin)
+        group_setting.setLayout(setting_form)
+
+        self.bind_button: QtWidgets.QPushButton = QtWidgets.QPushButton(_("开始绑定"))
+        self.bind_button.clicked.connect(self.start_bind)
+
+        self.test_button: QtWidgets.QPushButton = QtWidgets.QPushButton(_("测试消息"))
+        self.test_button.clicked.connect(self.send_test_message)
+
+        self.unbind_button: QtWidgets.QPushButton = QtWidgets.QPushButton(_("解除绑定"))
+        self.unbind_button.clicked.connect(self.unbind)
+
+        status_layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
+        status_layout.addStretch()
+        status_layout.addWidget(self.status_label)
+        status_layout.addWidget(self.info_widget)
+        status_layout.addStretch()
+        status_layout.addWidget(self.bind_button)
+        status_layout.addWidget(self.test_button)
+        status_layout.addWidget(self.unbind_button)
+        group_status.setLayout(status_layout)
+
+        layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
+        layout.addWidget(group_status)
+        layout.addWidget(group_setting)
+        page.setLayout(layout)
+
+        return page
+
+    def _create_loading_page(self) -> QtWidgets.QWidget:
+        """Create the loading page."""
+        page: QtWidgets.QWidget = QtWidgets.QWidget()
+        layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
+
+        label: QtWidgets.QLabel = QtWidgets.QLabel(_("正在向服务器请求二维码，请稍候..."))
+        label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+
+        cancel_button: QtWidgets.QPushButton = QtWidgets.QPushButton(_("取消绑定"))
+        cancel_button.clicked.connect(self.cancel_bind)
+
+        layout.addStretch()
+        layout.addWidget(label)
+        layout.addStretch()
+        layout.addWidget(cancel_button)
+        page.setLayout(layout)
+        return page
+
+    def _create_qr_page(self) -> QtWidgets.QWidget:
+        """Create the QR page."""
+        page: QtWidgets.QWidget = QtWidgets.QWidget()
+        layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
+
+        label: QtWidgets.QLabel = QtWidgets.QLabel(_("第一步：请使用微信扫描下方二维码"))
+        label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+
+        self.qr_label: QtWidgets.QLabel = QtWidgets.QLabel()
+        self.qr_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.qr_label.setMinimumSize(260, 260)
+
+        cancel_button: QtWidgets.QPushButton = QtWidgets.QPushButton(_("取消绑定"))
+        cancel_button.clicked.connect(self.cancel_bind)
+
+        layout.addStretch()
+        layout.addWidget(label)
+        layout.addWidget(self.qr_label)
+        layout.addStretch()
+        layout.addWidget(cancel_button)
+        page.setLayout(layout)
+        return page
+
+    def _create_waiting_page(self) -> QtWidgets.QWidget:
+        """Create the waiting page."""
+        page: QtWidgets.QWidget = QtWidgets.QWidget()
+        layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
+
+        label: QtWidgets.QLabel = QtWidgets.QLabel(_("第二步：扫码成功！\n\n请在微信中向机器人发送任意文字消息以完成最终激活。"))
+        label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+
+        cancel_button: QtWidgets.QPushButton = QtWidgets.QPushButton(_("取消绑定"))
+        cancel_button.clicked.connect(self.cancel_bind)
+
+        layout.addStretch()
+        layout.addWidget(label)
+        layout.addStretch()
+        layout.addWidget(cancel_button)
+        page.setLayout(layout)
+        return page
+
+    def _create_result_page(self) -> QtWidgets.QWidget:
+        """Create the result page."""
+        page: QtWidgets.QWidget = QtWidgets.QWidget()
+        layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
+
+        self.result_label: QtWidgets.QLabel = QtWidgets.QLabel()
+        self.result_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.result_label.setWordWrap(True)
+
+        self.result_ok_button: QtWidgets.QPushButton = QtWidgets.QPushButton(_("完成"))
+        self.result_ok_button.clicked.connect(self.refresh_status)
+
+        self.result_retry_button: QtWidgets.QPushButton = QtWidgets.QPushButton(_("重试"))
+        self.result_retry_button.clicked.connect(self.start_bind)
+
+        layout.addStretch()
+        layout.addWidget(self.result_label)
+        layout.addStretch()
+        layout.addWidget(self.result_retry_button)
+        layout.addWidget(self.result_ok_button)
+        page.setLayout(layout)
+        return page
+
+    def refresh_status(self) -> None:
+        """Refresh dialog widgets according to current binding state."""
+        creds: Credentials | None = self.wechat_engine.creds
+        bound: bool = bool(creds and self.wechat_engine.user_id)
+
+        if bound and creds:
+            self.status_label.setText(_("状态：已绑定"))
+
+            self.bot_id_label.setText(creds.bot_id)
+            self.user_id_label.setText(self.wechat_engine.user_id)
+            self.gateway_label.setText(creds.base_url)
+
+            self.info_widget.show()
+            self.bind_button.setText(_("重新绑定"))
+            self.test_button.show()
+            self.unbind_button.setEnabled(True)
+        else:
+            self.status_label.setText(_("状态：未绑定"))
+            self.bot_id_label.clear()
+            self.user_id_label.clear()
+            self.gateway_label.clear()
+            self.info_widget.hide()
+            self.bind_button.setText(_("开始绑定"))
+            self.test_button.hide()
+            self.unbind_button.setEnabled(False)
+
+        with QtCore.QSignalBlocker(self.interval_spin):
+            self.interval_spin.setValue(self.wechat_engine.send_interval)
+
+        self.stack.setCurrentWidget(self.page_status)
+
+    def send_test_message(self) -> None:
+        """Send a test message via WeChat engine."""
+        self.wechat_engine.send_wechat(_("VeighNa Trader 消息推送测试"))
+        QtWidgets.QMessageBox.information(
+            self,
+            _("测试消息"),
+            _("测试消息已加入推送队列！"),
+            QtWidgets.QMessageBox.StandardButton.Ok
+        )
+
+    def start_bind(self) -> None:
+        """Start the background binding worker."""
+        if self.worker and self.worker.isRunning():
+            return
+
+        self.stack.setCurrentWidget(self.page_loading)
+
+        self.worker = WechatWorker()
+        self.worker.signal_qr_ready.connect(self.show_qrcode)
+        self.worker.signal_waiting_message.connect(self.show_waiting_message)
+        self.worker.signal_bound.connect(self.finish_bind)
+        self.worker.signal_failed.connect(self.fail_bind)
+        self.worker.start()
+
+    def show_qrcode(self, url: str) -> None:
+        """Render the scan URL as a QR-code pixmap in the dialog."""
+        qr: Any = qrcode.QRCode(border=1)
+        qr.add_data(url)
+        qr.make(fit=True)
+        img: Any = qr.make_image(fill_color="black", back_color="white")
+
+        buf: BytesIO = BytesIO()
+        img.save(buf, format="PNG")
+
+        pixmap: QtGui.QPixmap = QtGui.QPixmap()
+        if not pixmap.loadFromData(buf.getvalue()):
+            self.fail_bind(_("二维码图片加载失败"))
+            return
+
+        scaled: QtGui.QPixmap = pixmap.scaled(
+            260,
+            260,
+            QtCore.Qt.AspectRatioMode.KeepAspectRatio,
+            QtCore.Qt.TransformationMode.SmoothTransformation
+        )
+        self.qr_label.setPixmap(scaled)
+
+        self.stack.setCurrentWidget(self.page_qr)
+
+    def show_waiting_message(self) -> None:
+        """Switch UI to the second binding phase."""
+        self.stack.setCurrentWidget(self.page_waiting)
+
+    def finish_bind(self, creds: Credentials, user_id: str) -> None:
+        """Persist binding result via WechatEngine and refresh the UI."""
+        self.wechat_engine.bind(creds, user_id)
+
+        self.result_label.setText(_("微信通知绑定成功！"))
+        self.result_retry_button.hide()
+        self.result_ok_button.show()
+
+        self.stack.setCurrentWidget(self.page_result)
+
+    def fail_bind(self, error: str) -> None:
+        """Show the failure reason and reset the UI for retry."""
+        self.result_label.setText(_("绑定失败：\n{}").format(error))
+        self.result_retry_button.show()
+        self.result_ok_button.show()
+
+        self.stack.setCurrentWidget(self.page_result)
+
+    def cancel_bind(self) -> None:
+        """Cancel binding process and return to status page."""
+        if self.worker and self.worker.isRunning():
+            self.worker.stop()
+            self.worker.wait(2000)
+        self.refresh_status()
+
+    def unbind(self) -> None:
+        """Confirm and clear current binding."""
+        reply: QtWidgets.QMessageBox.StandardButton = QtWidgets.QMessageBox.question(
+            self,
+            _("解除绑定"),
+            _("确认解除当前微信绑定？"),
+            QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No,
+            QtWidgets.QMessageBox.StandardButton.No,
+        )
+
+        if reply == QtWidgets.QMessageBox.StandardButton.Yes:
+            self.wechat_engine.unbind()
+            self.refresh_status()
+
+    def change_interval(self, value: int) -> None:
+        """Persist send interval updates from the status page."""
+        self.wechat_engine.send_interval = value
+        self.wechat_engine.save_setting()
+
+    def closeEvent(self, event: QtGui.QCloseEvent) -> None:
+        """Stop the binding worker before closing the dialog."""
+        if self.worker and self.worker.isRunning():
+            self.worker.stop()
+            self.worker.wait(2000)
+
+        super().closeEvent(event)

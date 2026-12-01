@@ -1,11 +1,17 @@
+"""
+Engines for gateway routing, order management, logging, email, and WeChat.
+"""
+
 import smtplib
 import os
+import time
 import traceback
 from abc import ABC, abstractmethod
+from datetime import datetime
 from email.message import EmailMessage
 from queue import Empty, Queue
-from threading import Thread
-from typing import TypeVar
+from threading import Thread, current_thread
+from typing import Any, TypeVar, cast
 from collections.abc import Callable
 
 from vnpy.event import Event, EventEngine
@@ -39,10 +45,16 @@ from .object import (
     Exchange
 )
 from .setting import SETTINGS
-from .utility import TRADER_DIR
+from .utility import TRADER_DIR, load_json, save_json
 from .converter import OffsetConverter
 from .logger import logger, DEBUG, INFO, WARNING, ERROR, CRITICAL
 from .locale import _
+from .wechat import (
+    Credentials,
+    SessionExpired,
+    WeixinError,
+    send_text,
+)
 
 
 EngineType = TypeVar("EngineType", bound="BaseEngine")
@@ -60,13 +72,17 @@ class BaseEngine(ABC):
         event_engine: EventEngine,
         engine_name: str,
     ) -> None:
-        """"""
+        """
+        Store the main engine, event engine, and engine name.
+        """
         self.main_engine: MainEngine = main_engine
         self.event_engine: EventEngine = event_engine
         self.engine_name: str = engine_name
 
     def close(self) -> None:
-        """"""
+        """
+        Do nothing when the engine is closed.
+        """
         return
 
 
@@ -76,7 +92,9 @@ class MainEngine:
     """
 
     def __init__(self, event_engine: EventEngine | None = None) -> None:
-        """"""
+        """
+        Start the event engine and initialize the built-in function engines.
+        """
         if event_engine:
             self.event_engine: EventEngine = event_engine
         else:
@@ -111,6 +129,7 @@ class MainEngine:
         self.gateways[gateway_name] = gateway
 
         # Add gateway supported exchanges into engine
+        exchange: Exchange
         for exchange in gateway.exchanges:
             if exchange not in self.exchanges:
                 self.exchanges.append(exchange)
@@ -154,16 +173,29 @@ class MainEngine:
         self.convert_order_request: Callable[[OrderRequest, str, bool, bool], list[OrderRequest]] = oms_engine.convert_order_request
         self.get_converter: Callable[[str], OffsetConverter | None] = oms_engine.get_converter
 
-        email_engine: EmailEngine = self.add_engine(EmailEngine)
-        self.send_email: Callable[[str, str, str | None], None] = email_engine.send_email
+        self.add_engine(EmailEngine)
+        self.add_engine(WechatEngine)
 
-    def write_log(self, msg: str, source: str = "") -> None:
+    def write_log(self, msg: str, source: str = "MainEngine") -> None:
         """
         Put log event with specific message.
         """
         log: LogData = LogData(msg=msg, gateway_name=source)
         event: Event = Event(EVENT_LOG, log)
         self.event_engine.put(event)
+
+    def send_notification(self, content: str, subject: str | None = None) -> None:
+        """
+        Push notification through all configured channels.
+        """
+        if subject is None:
+            subject = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        email_engine: EmailEngine = cast(EmailEngine, self.get_engine("email"))
+        email_engine.send_email(subject, content)
+
+        wechat_engine: WechatEngine = cast(WechatEngine, self.get_engine("wechat"))
+        wechat_engine.send_wechat(f"{subject}\n{content}")
 
     def get_gateway(self, gateway_name: str) -> BaseGateway | None:
         """
@@ -216,6 +248,8 @@ class MainEngine:
         """
         gateway: BaseGateway | None = self.get_gateway(gateway_name)
         if gateway:
+            self.write_log(_("连接登录 -> {}").format(gateway_name))
+
             gateway.connect(setting)
 
     def subscribe(self, req: SubscribeRequest, gateway_name: str) -> None:
@@ -224,6 +258,8 @@ class MainEngine:
         """
         gateway: BaseGateway | None = self.get_gateway(gateway_name)
         if gateway:
+            self.write_log(_("订阅行情 -> {}：{}").format(gateway_name, req))
+
             gateway.subscribe(req)
 
     def send_order(self, req: OrderRequest, gateway_name: str) -> str:
@@ -232,6 +268,8 @@ class MainEngine:
         """
         gateway: BaseGateway | None = self.get_gateway(gateway_name)
         if gateway:
+            self.write_log(_("委托下单 -> {}：{}").format(gateway_name, req))
+
             return gateway.send_order(req)
         else:
             return ""
@@ -242,6 +280,8 @@ class MainEngine:
         """
         gateway: BaseGateway | None = self.get_gateway(gateway_name)
         if gateway:
+            self.write_log(_("委托撤单 -> {}：{}").format(gateway_name, req))
+
             gateway.cancel_order(req)
 
     def send_quote(self, req: QuoteRequest, gateway_name: str) -> str:
@@ -250,6 +290,8 @@ class MainEngine:
         """
         gateway: BaseGateway | None = self.get_gateway(gateway_name)
         if gateway:
+            self.write_log(_("报价下单 -> {}：{}").format(gateway_name, req))
+
             return gateway.send_quote(req)
         else:
             return ""
@@ -260,6 +302,8 @@ class MainEngine:
         """
         gateway: BaseGateway | None = self.get_gateway(gateway_name)
         if gateway:
+            self.write_log(_("报价撤单 -> {}：{}").format(gateway_name, req))
+
             gateway.cancel_quote(req)
 
     def query_history(self, req: HistoryRequest, gateway_name: str) -> list[BarData]:
@@ -268,6 +312,8 @@ class MainEngine:
         """
         gateway: BaseGateway | None = self.get_gateway(gateway_name)
         if gateway:
+            self.write_log(_("查询K线 -> {}：{}").format(gateway_name, req))
+
             return gateway.query_history(req)
         else:
             return []
@@ -280,9 +326,11 @@ class MainEngine:
         # Stop event engine first to prevent new timer event.
         self.event_engine.stop()
 
+        engine: BaseEngine
         for engine in self.engines.values():
             engine.close()
 
+        gateway: BaseGateway
         for gateway in self.gateways.values():
             gateway.close()
 
@@ -301,10 +349,12 @@ class LogEngine(BaseEngine):
     }
 
     def __init__(self, main_engine: MainEngine, event_engine: EventEngine) -> None:
-        """"""
+        """
+        Read whether logging is active and register the log event handler.
+        """
         super().__init__(main_engine, event_engine, "log")
 
-        self.active = SETTINGS["log.active"]
+        self.active: bool = SETTINGS["log.active"]
 
         self.register_log(EVENT_LOG)
 
@@ -315,7 +365,7 @@ class LogEngine(BaseEngine):
 
         log: LogData = event.data
         level: str | int = self.level_map.get(log.level, log.level)
-        logger.log(level, log.msg, gateway_name=log.gateway_name)
+        logger.bind(gateway_name=log.gateway_name).log(level, log.msg)
 
     def register_log(self, event_type: str) -> None:
         """Register log event handler"""
@@ -328,7 +378,9 @@ class OmsEngine(BaseEngine):
     """
 
     def __init__(self, main_engine: MainEngine, event_engine: EventEngine) -> None:
-        """"""
+        """
+        Create order-management caches and register event handlers.
+        """
         super().__init__(main_engine, event_engine, "oms")
 
         self.ticks: dict[str, TickData] = {}
@@ -347,7 +399,9 @@ class OmsEngine(BaseEngine):
         self.register_event()
 
     def register_event(self) -> None:
-        """"""
+        """
+        Register handlers for tick, order, trade, position, account, contract, and quote events.
+        """
         self.event_engine.register(EVENT_TICK, self.process_tick_event)
         self.event_engine.register(EVENT_ORDER, self.process_order_event)
         self.event_engine.register(EVENT_TRADE, self.process_trade_event)
@@ -357,12 +411,16 @@ class OmsEngine(BaseEngine):
         self.event_engine.register(EVENT_QUOTE, self.process_quote_event)
 
     def process_tick_event(self, event: Event) -> None:
-        """"""
+        """
+        Cache the latest tick by vt_symbol.
+        """
         tick: TickData = event.data
         self.ticks[tick.vt_symbol] = tick
 
     def process_order_event(self, event: Event) -> None:
-        """"""
+        """
+        Cache the order, track active orders, and update the offset converter.
+        """
         order: OrderData = event.data
         self.orders[order.vt_orderid] = order
 
@@ -379,7 +437,9 @@ class OmsEngine(BaseEngine):
             converter.update_order(order)
 
     def process_trade_event(self, event: Event) -> None:
-        """"""
+        """
+        Cache the trade and update the offset converter.
+        """
         trade: TradeData = event.data
         self.trades[trade.vt_tradeid] = trade
 
@@ -389,7 +449,9 @@ class OmsEngine(BaseEngine):
             converter.update_trade(trade)
 
     def process_position_event(self, event: Event) -> None:
-        """"""
+        """
+        Cache the position and update the offset converter.
+        """
         position: PositionData = event.data
         self.positions[position.vt_positionid] = position
 
@@ -399,12 +461,16 @@ class OmsEngine(BaseEngine):
             converter.update_position(position)
 
     def process_account_event(self, event: Event) -> None:
-        """"""
+        """
+        Cache the latest account by vt_accountid.
+        """
         account: AccountData = event.data
         self.accounts[account.vt_accountid] = account
 
     def process_contract_event(self, event: Event) -> None:
-        """"""
+        """
+        Cache the contract and create an offset converter for its gateway.
+        """
         contract: ContractData = event.data
         self.contracts[contract.vt_symbol] = contract
 
@@ -413,7 +479,9 @@ class OmsEngine(BaseEngine):
             self.offset_converters[contract.gateway_name] = OffsetConverter(self)
 
     def process_quote_event(self, event: Event) -> None:
-        """"""
+        """
+        Cache the quote and track active quotes.
+        """
         quote: QuoteData = event.data
         self.quotes[quote.vt_quoteid] = quote
 
@@ -462,7 +530,7 @@ class OmsEngine(BaseEngine):
 
     def get_quote(self, vt_quoteid: str) -> QuoteData | None:
         """
-        Get latest quote data by vt_orderid.
+        Get latest quote data by vt_quoteid.
         """
         return self.quotes.get(vt_quoteid, None)
 
@@ -558,15 +626,19 @@ class EmailEngine(BaseEngine):
     """
 
     def __init__(self, main_engine: MainEngine, event_engine: EventEngine) -> None:
-        """"""
+        """
+        Create the email queue and sender thread without starting it.
+        """
         super().__init__(main_engine, event_engine, "email")
 
         self.thread: Thread = Thread(target=self.run)
-        self.queue: Queue = Queue()
+        self.queue: Queue[EmailMessage] = Queue()
         self.active: bool = False
 
     def send_email(self, subject: str, content: str, receiver: str | None = None) -> None:
-        """"""
+        """
+        Queue an email and start the sender thread on first use.
+        """
         # Start email engine when sending first email.
         if not self.active:
             self.start()
@@ -584,7 +656,9 @@ class EmailEngine(BaseEngine):
         self.queue.put(msg)
 
     def run(self) -> None:
-        """"""
+        """
+        Send queued emails over SMTP SSL while the engine is active.
+        """
         server: str = SETTINGS["email.server"]
         port: int = SETTINGS["email.port"]
         username: str = SETTINGS["email.username"]
@@ -595,25 +669,219 @@ class EmailEngine(BaseEngine):
                 msg: EmailMessage = self.queue.get(block=True, timeout=1)
 
                 try:
+                    smtp: smtplib.SMTP_SSL
                     with smtplib.SMTP_SSL(server, port) as smtp:
                         smtp.login(username, password)
                         smtp.send_message(msg)
                         smtp.close()
                 except Exception:
                     log_msg: str = _("邮件发送失败: {}").format(traceback.format_exc())
-                    self.main_engine.write_log(log_msg, "EMAIL")
+                    self.main_engine.write_log(log_msg, "EmailEngine")
             except Empty:
                 pass
 
     def start(self) -> None:
-        """"""
+        """
+        Mark the engine active and start the sender thread.
+        """
         self.active = True
         self.thread.start()
 
     def close(self) -> None:
-        """"""
+        """
+        Stop the sender thread and wait until it finishes.
+        """
         if not self.active:
             return
 
         self.active = False
         self.thread.join()
+
+
+class WechatEngine(BaseEngine):
+    """
+    Provides WeChat push notification function.
+    """
+
+    setting_filename: str = "wechat_setting.json"
+
+    def __init__(self, main_engine: MainEngine, event_engine: EventEngine) -> None:
+        """
+        Load WeChat settings and start the worker when a binding already exists.
+        """
+        super().__init__(main_engine, event_engine, "wechat")
+
+        self.creds: Credentials | None = None
+        self.user_id: str = ""
+
+        self.send_interval: int = 60
+        self.last_ts: float | None = None
+
+        self.pending_msgs: list[str] = []
+
+        self.queue: Queue[str] = Queue()
+        self.thread: Thread | None = None
+        self.active: bool = False
+
+        self.load_setting()
+
+        if self.creds and self.user_id:
+            self.activate()
+
+    def load_setting(self) -> None:
+        """Load credentials and user info from json file."""
+        data: dict[str, Any] = load_json(self.setting_filename)
+
+        bot_id: str = data.get("bot_id") or ""
+        token: str = data.get("token") or ""
+        if bot_id and token:
+            base_url: str = data.get("base_url") or "https://ilinkai.weixin.qq.com"
+            self.creds = Credentials(
+                bot_id=bot_id,
+                token=token,
+                base_url=base_url,
+            )
+        else:
+            self.creds = None
+
+        self.user_id = str(data.get("user_id") or data.get("chat_id") or "")
+
+        send_interval: Any = data.get("send_interval")
+        if isinstance(send_interval, int) and send_interval >= 0:
+            self.send_interval = send_interval
+
+    def save_setting(self) -> None:
+        """Persist current state back to json file."""
+        data: dict[str, Any] = {}
+
+        if self.creds:
+            data["bot_id"] = self.creds.bot_id
+            data["token"] = self.creds.token
+            data["base_url"] = self.creds.base_url
+
+        if self.user_id:
+            data["user_id"] = self.user_id
+
+        data["send_interval"] = self.send_interval
+
+        save_json(self.setting_filename, data)
+
+    def bind(self, creds: Credentials, user_id: str) -> None:
+        """
+        Complete binding with QR-code credentials and user ID.
+        """
+        self.deactivate()
+
+        self.creds = creds
+        self.user_id = user_id
+
+        self.save_setting()
+        self.activate()
+
+    def unbind(self) -> None:
+        """Clear credentials and stop pushing."""
+        self.deactivate()
+
+        self.creds = None
+        self.user_id = ""
+        self.pending_msgs.clear()
+
+        self.save_setting()
+
+    def activate(self) -> None:
+        """Start worker thread."""
+        self.start()
+
+    def deactivate(self) -> None:
+        """Stop worker thread."""
+        self.stop()
+
+    def start(self) -> None:
+        """Start WeChat sending worker."""
+        if self.active:
+            return
+
+        self.active = True
+        self.thread = Thread(target=self.run)
+        self.thread.start()
+
+    def stop(self) -> None:
+        """Stop WeChat sending worker."""
+        if not self.active:
+            return
+
+        self.active = False
+
+        if (
+            self.thread
+            and self.thread.is_alive()
+            and self.thread is not current_thread()
+        ):
+            self.thread.join()
+
+    def send_wechat(self, msg: str) -> None:
+        """Queue a text message for WeChat push."""
+        if not self.creds or not self.user_id:
+            return
+
+        self.queue.put(msg)
+
+    def run(self) -> None:
+        """Send queued WeChat messages in worker thread."""
+        while self.active:
+            try:
+                msg: str = self.queue.get(block=True, timeout=1)
+                self.pending_msgs.append(msg)
+            except Empty:
+                pass
+
+            while True:
+                try:
+                    self.pending_msgs.append(self.queue.get_nowait())
+                except Empty:
+                    break
+
+            if not self.pending_msgs:
+                continue
+
+            if not self.creds or not self.user_id:
+                continue
+
+            gap: float = self.send_interval
+            if gap > 0:
+                prior: float | None = self.last_ts
+                if prior is not None:
+                    wait_secs: float = prior + gap - time.monotonic()
+                    if wait_secs > 0:
+                        continue
+
+            msgs: list[str] = list(self.pending_msgs)
+            self.pending_msgs.clear()
+
+            exc: WeixinError
+            try:
+                self.last_ts = time.monotonic()
+                send_text(
+                    self.creds,
+                    self.user_id,
+                    "\n".join(msgs),
+                )
+            except SessionExpired:
+                self.pending_msgs = msgs + self.pending_msgs
+                self.active = False
+                self.main_engine.write_log(
+                    _("微信会话已过期，请通过菜单重新扫码绑定"),
+                    self.engine_name,
+                )
+            except WeixinError as exc:
+                self.pending_msgs = msgs + self.pending_msgs
+                self.main_engine.write_log(
+                    _("微信推送失败：{}").format(exc),
+                    self.engine_name,
+                )
+
+    def close(self) -> None:
+        """
+        Stop the WeChat sending worker.
+        """
+        self.deactivate()

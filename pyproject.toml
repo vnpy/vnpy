@@ -35,7 +35,9 @@ dependencies = [
     "plotly>=6.0.0",
     "tqdm>=4.67.1",
     "loguru>=0.7.3",
-    "nbformat>=5.10.4"
+    "nbformat>=5.10.4",
+    "requests>=2.32.0",
+    "qrcode>=7.4.2"
 ]
 keywords = ["quant", "quantitative", "investment", "trading", "algotrading"]
 
@@ -43,7 +45,6 @@ keywords = ["quant", "quantitative", "investment", "trading", "algotrading"]
 alpha = [
     "polars>=1.26.0",
     "scipy>=1.15.2",
-    "alphalens-reloaded>=0.4.5",
     "scikit-learn>=1.6.1",
     "lightgbm>=4.6.0",
     "torch>=2.6.0",
@@ -51,6 +52,7 @@ alpha = [
 ]
 dev = [
     "pandas-stubs>=2.2.3.250308",
+    "scipy-stubs>=1.16.3.0",
     "hatchling>=1.27.0",
     "babel>=2.17.0",
 ]
@@ -98,7 +100,7 @@ select = [
 ignore = ["E501"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.13"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
@@ -110,3 +112,14 @@ strict_optional = true
 warn_redundant_casts = true
 warn_unused_ignores = true
 warn_no_return = true
+
+[[tool.mypy.overrides]]
+module = [
+    "polars",
+    "lightgbm",
+    "torch",
+    "torch.*",
+    "hatchling.*",
+    "qrcode"
+]
+ignore_missing_imports = true
