@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import cast
 
 import polars as pl
@@ -230,3 +230,42 @@ def test_missing_bar_is_filled_for_cross_but_hidden_from_on_bars() -> None:
     assert len(trades) == 1
     assert trades[0].datetime == second_dt
     assert trades[0].price == 100
+
+
+def statistics_for(net_pnls: list[float], capital: float = 1_000_000) -> dict:
+    engine: BacktestingEngine = new_engine(["rb2410.SHFE"], capital)
+    engine.annual_days = 240
+    count: int = len(net_pnls)
+    engine.daily_df = pl.DataFrame({
+        "date": [date(2024, 1, 2 + i) for i in range(count)],
+        "trade_count": [1] * count,
+        "turnover": [0.0] * count,
+        "commission": [0.0] * count,
+        "trading_pnl": [0.0] * count,
+        "holding_pnl": net_pnls,
+        "total_pnl": net_pnls,
+        "net_pnl": net_pnls,
+    })
+    return engine.calculate_statistics()
+
+
+def test_first_day_loss_counts_as_drawdown_from_capital() -> None:
+    statistics: dict = statistics_for([-100_000, 50_000])
+
+    assert statistics["max_drawdown"] == -100_000
+    assert round(statistics["max_ddpercent"], 6) == -10
+    assert statistics["max_drawdown_duration"] == 0
+    # Daily returns are -10% and +50000 / 900000.
+    assert round(statistics["daily_return"], 6) == round((-0.1 + 50_000 / 900_000) / 2 * 100, 6)
+    assert statistics["return_drawdown_ratio"] == -0.5
+
+
+def test_backtest_without_drawdown_has_statistics() -> None:
+    statistics: dict = statistics_for([10_000, 20_000, 5_000])
+
+    assert statistics["max_drawdown"] == 0
+    assert statistics["max_ddpercent"] == 0
+    assert statistics["return_drawdown_ratio"] == 0
+    assert round(statistics["daily_return"], 6) == round(
+        (0.01 + 20_000 / 1_010_000 + 5_000 / 1_030_000) / 3 * 100, 6
+    )

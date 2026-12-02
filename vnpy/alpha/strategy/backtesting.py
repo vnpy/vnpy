@@ -289,10 +289,10 @@ class BacktestingEngine:
                 # Strategy capital
                 balance=pl.col("net_pnl").cum_sum() + self.capital
             ).with_columns(
-                # Strategy return
-                pl.col("balance").pct_change().fill_null(0).alias("return"),
-                # Capital high watermark
-                highlevel=pl.col("balance").cum_max()
+                # Strategy return, the first day measured against the initial capital
+                (pl.col("balance") / pl.col("balance").shift(1, fill_value=self.capital) - 1).alias("return"),
+                # Capital high watermark, starting from the initial capital
+                highlevel=pl.max_horizontal(pl.col("balance").cum_max(), pl.lit(self.capital))
             ).with_columns(
                 # Capital drawdown
                 drawdown=pl.col("balance") - pl.col("highlevel"),
@@ -327,6 +327,10 @@ class BacktestingEngine:
             if isinstance(max_drawdown_end, date):
                 max_drawdown_start_idx: int = cast(int, df.slice(0, max_drawdown_end_idx + 1)["balance"].arg_max())
                 max_drawdown_start: date = df["date"][max_drawdown_start_idx]
+
+                # The peak is the initial capital: the drawdown began on the first day
+                if df["balance"][max_drawdown_start_idx] < df["highlevel"][max_drawdown_end_idx]:
+                    max_drawdown_start = df["date"][0]
                 max_drawdown_duration = (max_drawdown_end - max_drawdown_start).days
             else:
                 max_drawdown_duration = 0
@@ -354,7 +358,10 @@ class BacktestingEngine:
             else:
                 sharpe_ratio = 0
 
-            return_drawdown_ratio = -total_net_pnl / max_drawdown
+            if max_drawdown:
+                return_drawdown_ratio = -total_net_pnl / max_drawdown
+            else:
+                return_drawdown_ratio = 0
 
         # Output results
         logger.info("-" * 30)
