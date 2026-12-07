@@ -341,6 +341,7 @@ When submitting code, please observe the following rules to improve the quality 
 * [Community Conduct Guidelines](https://github.com/vnpy/vnpy/blob/dev/.github/CODE_OF_CONDUCT.md)
 * [Issue templates](https://github.com/vnpy/vnpy/blob/dev/.github/ISSUE_TEMPLATE.md)
 * [PR templates](https://github.com/vnpy/vnpy/blob/dev/.github/PULL_REQUEST_TEMPLATE.md)
+* [US Treasury Fiscal Data MCP](https://mcpstamp.com/free-servers/us-treasury-fiscal-data-mcp/) for free zero-key macro yield curve, debt, and Treasury rate queries from AI trading agents
 
 **Want more news about the VeighNa open-source community?** Please scan the QR code below to add the assistant and join the [VeighNa Community WeChat Group]:
 
