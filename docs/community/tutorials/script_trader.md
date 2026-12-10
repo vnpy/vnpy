@@ -53,7 +53,6 @@ def run(engine: ScriptEngine) -> None:
 
 - 引擎会在独立线程中执行`run(engine)`；`while`循环必须通过`engine.strategy_active`判断是否继续，并在每轮适当`sleep`。
 - 点击【停止】后`engine.strategy_active`变为`False`，线程退出循环后结束；引擎停止时不会自动撤单，如脚本内有挂单需在循环结束后自行处理。
-- 实际使用时请将示例中的`vt_symbols`替换为当前挂牌合约。
 
 ## 方式二：Jupyter/命令行交互运行（`init_cli_trading`）
 
@@ -89,7 +88,7 @@ engine.get_all_accounts(use_df=True)
 engine.get_all_positions(use_df=True)
 engine.get_all_active_orders(use_df=True)
 
-# 订阅并查询行情（请替换为当前有效合约）
+# 订阅并查询行情
 engine.subscribe(["sc2209.INE"])
 engine.get_tick("sc2209.INE", use_df=True)
 ```
@@ -99,7 +98,7 @@ engine.get_tick("sc2209.INE", use_df=True)
 发单函数返回本地委托号`vt_orderid`，可据此查询委托状态或发起撤单：
 
 ```python
-# 委托下单（示例参数，实际使用请替换为有效合约与合理价格、数量）
+# 委托下单
 vt_orderid = engine.buy("sc2209.INE", 32, 1000)
 print(vt_orderid)
 

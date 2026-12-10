@@ -115,7 +115,7 @@ class BollChannelStrategy(CtaTemplate):
 
 ```python
     def on_init(self) -> None:
-        """策略初始化回调：构建K线容器并预热历史数据。"""
+        """策略初始化回调：构建K线容器并加载历史数据。"""
         self.write_log("策略初始化")
 
         self.bg: BarGenerator = BarGenerator(self.on_bar, 15, self.on_15min_bar)
@@ -135,7 +135,7 @@ class BollChannelStrategy(CtaTemplate):
 需要注意以下两点：
 
 - K线合成与缓存：`BarGenerator`的多周期合成规则与`ArrayManager`（默认长度`100`）的缓存机制见[行情、K线合成与序列容器](../concepts/data_pipeline.md)。
-- 生命周期与数据预热：`load_bar(10)`回放10个自然日的历史K线预热指标。`on_init`返回后`inited`置为`True`，`on_start`返回后`trading`置为`True`（**请勿在`on_start`内下单**），`on_stop`返回后`trading`置为`False`并自动撤单同步变量；完整机制见[回测与实盘同构机制及撮合规则](../concepts/backtest_and_livetrading.md)。
+- 生命周期与历史数据加载：`load_bar(10)`加载10个自然日的历史K线用于计算技术指标。`on_init`返回后`inited`置为`True`，`on_start`返回后`trading`置为`True`（**请勿在`on_start`内下单**），`on_stop`返回后`trading`置为`False`并自动撤单同步变量；完整机制见[回测与实盘同构机制及撮合规则](../concepts/backtest_and_livetrading.md)。
 
 ### 3. 行情接收与多周期合成
 
@@ -153,7 +153,7 @@ class BollChannelStrategy(CtaTemplate):
 
 ### 4. 指标计算与委托执行
 
-`on_15min_bar`是策略的核心交易回调，按“清旧单 → 缓存预热检查 → 计算指标 → 按持仓发单 → 刷新状态”的顺序执行：
+`on_15min_bar`是策略的核心交易回调，按“撤销旧委托 → 检查初始化状态 → 计算指标 → 按持仓发单 → 刷新状态”的顺序执行：
 
 ```python
     def on_15min_bar(self, bar: BarData) -> None:
@@ -224,7 +224,7 @@ class BollChannelStrategy(CtaTemplate):
 
 ## 其他常用参数与辅助方法
 
-- 历史数据预热：`load_bar(days, interval=Interval.MINUTE, callback=None, use_database=False)`按自然日加载历史K线并回放给`callback`（默认`self.on_bar`）；`use_database=False`时依次尝试交易接口、数据服务、本地数据库，设为`True`则直接读本地数据库。Tick级策略改用`load_tick(days)`。
+- 加载历史数据：`load_bar(days, interval=Interval.MINUTE, callback=None, use_database=False)`按自然日加载历史K线并回放给`callback`（默认`self.on_bar`）；`use_database=False`时依次尝试交易接口、数据服务、本地数据库，设为`True`则直接读取本地数据库。Tick级策略改用`load_tick(days)`。
 - 环境与通知：`get_pricetick()`、`get_size()`、`get_engine_type()`分别查询最小变动价位、合约乘数以及当前处于实盘还是回测；`send_notification(msg)`（兼容`send_email`）通过全局配置的邮箱或微信推送通知（需`inited`为`True`）。完整方法签名见[CTA策略模板API参考](../api_reference/cta_template.md)。
 
 ---

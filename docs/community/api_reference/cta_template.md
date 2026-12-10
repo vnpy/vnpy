@@ -66,7 +66,7 @@ def on_trade(self, trade: TradeData) -> None
 def on_stop_order(self, stop_order: StopOrder) -> None
 ```
 
-- `on_init`：执行期间`self.inited`与`self.trading`均为`False`，通常在此创建`BarGenerator`/`ArrayManager`并调用`load_bar`或`load_tick`预热数据。
+- `on_init`：执行期间`self.inited`与`self.trading`均为`False`，通常在此创建`BarGenerator`/`ArrayManager`并调用`load_bar`或`load_tick`加载历史数据。
 - `on_start`：函数返回后`self.trading`才变为`True`，因此函数体内不可直接发单。
 - `on_stop`：函数返回后`self.trading`变为`False`，引擎随后自动撤销该策略所有活动委托并持久化变量。
 

@@ -143,7 +143,7 @@ def send_notification(self, msg: str) -> None
 
 模块路径：`vnpy_spreadtrading.template`
 
-价差执行算法基类，封装主动腿报单、被动腿对冲、成交均价与已成交价差手数计算：
+价差执行算法基类，封装主动腿发单、被动腿对冲、成交均价与已成交价差手数计算：
 
 ```python
 class SpreadAlgoTemplate:

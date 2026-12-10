@@ -52,7 +52,7 @@
 | `boll_dev` | `2` | 布林带上下轨标准差倍数 |
 | `max_pos` | `10` | 最大价差持仓手数 |
 | `payup` | `10` | 算法下单时的超价跳数（作用于主动腿与被动腿对冲） |
-| `interval` | `5` | 算法检查撤单并重新报单的时间间隔（秒） |
+| `interval` | `5` | 算法检查撤单并重新发单的时间间隔（秒） |
 
 状态变量（`variables`）包括`spread_pos`、`boll_up`、`boll_down`与`boll_mid`；引擎在实例化时还会自动在`variables`头部插入`inited`与`trading`。
 
@@ -107,7 +107,7 @@ class StatisticalArbitrageStrategy(SpreadStrategyTemplate):
 
 ### 2. 生命周期回调与K线初始化
 
-`SpreadStrategyTemplate`的默认`__init__`已完成引擎、价差对象绑定与参数更新，直接在`on_init`中创建`BarGenerator`与`ArrayManager`并预热历史数据即可：
+`SpreadStrategyTemplate`的默认`__init__`已完成引擎、价差对象绑定与参数更新，直接在`on_init`中创建`BarGenerator`与`ArrayManager`并加载历史数据即可：
 
 ```python
     def on_init(self) -> None:
@@ -132,7 +132,7 @@ class StatisticalArbitrageStrategy(SpreadStrategyTemplate):
 
 数据加载与状态切换说明：
 
-- `load_bar(days, interval=Interval.MINUTE)`：默认加载10个自然日的各腿历史K线并合成为价差K线回放给`on_spread_bar`。实盘时优先查询数据服务，查不到再读本地数据库；若某时间段内任意一条腿缺失数据，该时间段会被自动丢弃。
+- `load_bar(days, interval=Interval.MINUTE)`：默认加载10个自然日的各腿历史K线并合成为价差K线回放给`on_spread_bar`。实盘时优先查询数据服务，未查询到数据时再读取本地数据库；若某时间段内任意一条腿缺失数据，该时间段会被自动丢弃。
 - `load_tick(days)`：若策略直接基于价差Tick运行，需先在`SpreadTrading`创建价差后通过[DataRecorder](../app/data_recorder.md)录制`价差名.LOCAL`的Tick数据，再调用`load_tick`从数据库加载。
 - 交易状态约束：`on_start`返回后`trading`才置为`True`（未启动时调用`start_long_algo`/`start_short_algo`会返回空字符串`""`）；`on_stop`返回后`trading`置为`False`。
 

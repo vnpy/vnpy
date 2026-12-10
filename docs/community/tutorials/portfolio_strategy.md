@@ -112,7 +112,7 @@ class TrendFollowingStrategy(StrategyTemplate):
 
 ### 2. 构造函数与多合约容器初始化
 
-由于多合约策略需要为`self.vt_symbols`中的每个合约分别维护K线序列与中间状态，通常在`__init__`中以`vt_symbol`为键初始化各类字典，并创建`PortfolioBarGenerator`：
+因为多合约策略需要为`self.vt_symbols`中的每个合约分别维护K线序列与中间状态，通常在`__init__`中以`vt_symbol`为键初始化各类字典，并创建`PortfolioBarGenerator`：
 
 ```python
     def __init__(
@@ -259,7 +259,7 @@ class TrendFollowingStrategy(StrategyTemplate):
 
 ## 其他常用参数与辅助方法
 
-- 手动发单：如果不走`rebalance_portfolio`，可在`on_bars`中先调用`self.cancel_all()`，再按`self.get_pos(vt_symbol)`调用`buy`/`sell`/`short`/`cover(vt_symbol, price, volume, lock=False, net=False)`发送限价单。组合策略不支持停止单，开平语义与`lock`/`net`转换机制详见[委托流转与持仓管理](../concepts/order_and_position.md)。
+- 手动发单：如果不使用`rebalance_portfolio`，可在`on_bars`中先调用`self.cancel_all()`，再按`self.get_pos(vt_symbol)`调用`buy`/`sell`/`short`/`cover(vt_symbol, price, volume, lock=False, net=False)`发送限价单。组合策略不支持停止单，开平语义与`lock`/`net`转换机制详见[委托流转与持仓管理](../concepts/order_and_position.md)。
 - 状态与合约查询：组合策略无`on_order`/`on_trade`回调，可通过`get_pos(vt_symbol)`、`get_order(vt_orderid)`、`get_all_active_orderids()`查询持仓和活动委托；通过`get_pricetick(vt_symbol)`、`get_size(vt_symbol)`、`get_engine_type()`查询合约规则与运行环境；通知使用`send_notification(msg)`（兼容`send_email`）。完整方法签名见[组合策略模板API参考](../api_reference/portfolio_template.md)。
 
 ---

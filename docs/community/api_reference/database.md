@@ -12,7 +12,7 @@ def convert_tz(dt: datetime) -> datetime
 ```
 
 - `DB_TZ`：数据库时区对象（读取自`SETTINGS["database.timezone"]`）。
-- `convert_tz`：将带时区的`datetime`转换至`DB_TZ`并去除去除时区信息以便写入底层数据库。
+- `convert_tz`：将带时区的`datetime`转换至`DB_TZ`并去除时区信息以便写入底层数据库。
 
 ---
 
@@ -103,8 +103,7 @@ def get_bar_overview(self) -> list[BarOverview]
 def get_tick_overview(self) -> list[TickOverview]
 ```
 
-- `save_bar_data` / `save_tick_data`：批量写入K线或Tick列表；当`stream=True`（如实盘录制）时仅增量更新汇总
-表结束时间与计数，不重新全表扫描统计。
+- `save_bar_data` / `save_tick_data`：批量写入K线或Tick列表；当`stream=True`（如实盘录制）时仅增量更新汇总表的结束时间与条数，无需重新统计该合约在数据库中的全部记录数。
 - `delete_bar_data` / `delete_tick_data`：删除该合约（及周期）下的全部数据并返回删除条数。
 
 ---
@@ -115,4 +114,4 @@ def get_tick_overview(self) -> list[TickOverview]
 def get_database() -> BaseDatabase
 ```
 
-获取全局数据库单例（未安装所配置的数据库模块时默认回退加载默认的`vnpy_sqlite`）。
+获取全局数据库单例（未安装所配置的数据库模块时回退加载默认的`vnpy_sqlite`）。

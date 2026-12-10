@@ -109,8 +109,8 @@ class ArrayManager:
 ### 方法
 
 所有指标方法均支持关键字参数`array: bool = False`：
-- 当`array=False`（默认）时，返回最新一根K线对应的标量值（`float`或`tuple[float, ...]`）；
-- 当`array=True`时，返回完整的`np.ndarray`（或`tuple[np.ndarray, ...]`）。
+- 当`array=False`（默认）时，只返回最新一根K线的计算结果（单值指标返回`float`，多值指标如`boll`/`macd`返回`tuple[float, ...]`）；
+- 当`array=True`时，返回完整的历史结果数组（`np.ndarray`或`tuple[np.ndarray, ...]`）。
 
 ```python
 def update_bar(self, bar: BarData) -> None
