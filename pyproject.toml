@@ -24,9 +24,6 @@ classifiers = [
 requires-python = ">=3.10"
 dependencies = [
     "tzlocal>=5.3.1",
-    "PySide6==6.8.2.1",
-    "pyqtgraph>=0.13.7",
-    "qdarkstyle>=3.2.3",
     "numpy>=2.2.3",
     "pandas>=2.2.3",
     "ta-lib>=0.6.4",
@@ -37,11 +34,16 @@ dependencies = [
     "loguru>=0.7.3",
     "nbformat>=5.10.4",
     "requests>=2.32.0",
-    "qrcode>=7.4.2"
 ]
 keywords = ["quant", "quantitative", "investment", "trading", "algotrading"]
 
 [project.optional-dependencies]
+gui = [
+    "PySide6==6.8.2.1",
+    "pyqtgraph>=0.13.7",
+    "qdarkstyle>=3.2.3",
+    "qrcode[pil]>=7.4.2",
+]
 alpha = [
     "polars>=1.26.0",
     "scipy>=1.15.2",

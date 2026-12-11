@@ -13,4 +13,4 @@ IF NOT %pypi_index%"" == "" SET pypi_index=--index-url %pypi_index%
 %python% -m pip install --extra-index-url https://pypi.vnpy.com ta_lib==0.6.4
 
 :: Install VeighNa
-%python% -m pip install .
+%python% -m pip install ".[gui]"

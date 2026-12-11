@@ -37,4 +37,4 @@ ta-lib-exists || install-ta-lib
 locale-gen zh_CN.GB18030
 
 # Install VeighNa
-$python -m pip install . --index $pypi_index
+$python -m pip install ".[gui]" --index $pypi_index

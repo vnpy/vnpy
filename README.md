@@ -234,7 +234,19 @@ vnpy.alpha模块的设计理念受到[Qlib](https://github.com/microsoft/qlib)�
 
 ## 安装步骤
 
-在[这里](https://github.com/vnpy/vnpy/releases)下载Release发布版本，解压后运行以下命令安装：
+服务器和无界面策略使用基础包，Gateway、App 和数据库按需安装。示例见 [无界面 CTA](examples/no_ui/run.py) 和 [行情录制](examples/data_recorder/data_recorder.py)。
+
+```bash
+python -m pip install vnpy
+```
+
+使用 VeighNa Trader 或图表时，显式安装桌面依赖。已有 pip 桌面环境升级时使用同一命令。
+
+```bash
+python -m pip install -U "vnpy[gui]"
+```
+
+也可以在 [Release 页面](https://github.com/vnpy/vnpy/releases) 下载并解压源码。以下安装脚本会自动选择桌面依赖。
 
 **Windows**
 

@@ -236,7 +236,19 @@ Note: The above description of functional features is based on the documentation
 
 ## Installation steps
 
-Download the latest version from [here](https://github.com/vnpy/vnpy/releases), unzip it and run the following command to install it.
+For servers and trading scripts without a desktop, install the base package and add the gateways, apps, and database drivers you use. See the [headless CTA example](examples/no_ui/run.py) and the [data recorder example](examples/data_recorder/data_recorder.py).
+
+```bash
+python -m pip install vnpy
+```
+
+To install or upgrade VeighNa Trader and charting support using pip, run
+
+```bash
+python -m pip install -U "vnpy[gui]"
+```
+
+You can also download and extract the source from [GitHub Releases](https://github.com/vnpy/vnpy/releases). The source installation scripts below include the desktop dependencies.
 
 **Windows**
 
