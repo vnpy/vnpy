@@ -9,6 +9,7 @@
    veighna_station.md
    veighna_trader.md
    gateway.md
+   tick_to_minute_bar.md
    database.md
    datafeed.md
    pycharm.md
