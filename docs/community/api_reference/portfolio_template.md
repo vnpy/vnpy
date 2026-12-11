@@ -21,7 +21,7 @@ class StrategyTemplate(ABC):
     ) -> None: ...
 ```
 
-多合约组合策略抽象基类，支持按时间切片接收多合约K线并基于目标仓位自动调仓。
+多合约组合策略抽象基类，提供了信号生成、委托管理和目标仓位调仓功能。同一子类可直接接入实盘引擎（`StrategyEngine`）或回测引擎（`BacktestingEngine`）。
 
 ### 类属性与实例属性
 
@@ -35,7 +35,7 @@ class StrategyTemplate(ABC):
 | `vt_symbols` | `list[str]` | 实例属性 | 策略交易的合约本地代码列表 |
 | `inited` | `bool` | 实例属性 | 初始化完成标志（`on_init()`返回后置为`True`） |
 | `trading` | `bool` | 实例属性 | 允许交易标志（`on_start()`返回后置为`True`，`on_stop()`返回后置为`False`） |
-| `pos_data` | `dict[str, int]` | 实例属性 | 各合约当前净逻辑持仓字典（`defaultdict(int)`） |
+| `pos_data` | `dict[str, int]` | 实例属性 | 各合约的策略净持仓字典（`defaultdict(int)`） |
 | `target_data` | `dict[str, int]` | 实例属性 | 各合约目标仓位字典（`defaultdict(int)`） |
 | `orders` | `dict[str, OrderData]` | 实例属性 | 委托缓存字典（键为`vt_orderid`） |
 | `active_orderids` | `set[str]` | 实例属性 | 当前活动委托号集合 |
@@ -128,7 +128,7 @@ def send_notification(self, msg: str) -> None
 def sync_data(self) -> None
 ```
 
-- `load_bars`：回测时`days`按交易日计，实盘时按自然日计。
+- `load_bars`：加载最近`days`天的各合约历史K线并推送给`on_bars`。
 - `put_event` / `send_notification`（兼容别名`send_email`）：仅在`self.inited`为`True`时生效。
 - `sync_data`：仅在`self.trading`为`True`时持久化策略状态到磁盘。
 

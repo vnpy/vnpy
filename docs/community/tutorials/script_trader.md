@@ -24,7 +24,7 @@ from time import sleep
 from vnpy_scripttrader import ScriptEngine
 
 
-def run(engine: ScriptEngine) -> None:
+def run(engine: ScriptEngine):
     """订阅合约、打印合约信息并每3秒轮询最新行情。"""
     vt_symbols = ["IF2506.CFFEX", "rb2510.SHFE"]
 
@@ -64,8 +64,9 @@ def run(engine: ScriptEngine) -> None:
 
 ```python
 from vnpy.trader.utility import load_json
-from vnpy_ctp import CtpGateway
+
 from vnpy_scripttrader import init_cli_trading
+from vnpy_ctp import CtpGateway
 
 # 连接到服务器
 setting = load_json("connect_ctp.json")
@@ -83,13 +84,19 @@ engine.connect_gateway(setting, "CTP")
 # 查询所有合约
 engine.get_all_contracts(use_df=True)
 
-# 查询资金、持仓与活动委托
+# 查询资金
 engine.get_all_accounts(use_df=True)
+
+# 查询持仓
 engine.get_all_positions(use_df=True)
+
+# 查询活动委托
 engine.get_all_active_orders(use_df=True)
 
-# 订阅并查询行情
+# 订阅行情
 engine.subscribe(["sc2209.INE"])
+
+# 查询行情
 engine.get_tick("sc2209.INE", use_df=True)
 ```
 

@@ -35,7 +35,7 @@ class CtaTemplate(ABC):
 | `vt_symbol` | `str` | 实例属性 | 交易合约本地代码（`symbol.EXCHANGE`） |
 | `inited` | `bool` | 实例属性 | 初始化完成标志（`on_init()`返回后由引擎置为`True`） |
 | `trading` | `bool` | 实例属性 | 允许交易标志（`on_start()`返回后由引擎置为`True`，`on_stop()`返回后置为`False`） |
-| `pos` | `float` | 实例属性 | 策略当前净逻辑持仓（多头为正、空头为负、空仓为`0`） |
+| `pos` | `float` | 实例属性 | 当前策略净持仓（多头为正、空头为负、空仓为`0`） |
 
 ### 引擎内部调用方法
 
@@ -151,7 +151,7 @@ def send_notification(self, msg: str) -> None
 def sync_data(self) -> None
 ```
 
-- `load_bar`：默认回放`days`个自然日的历史K线并逐根调用`callback`（默认为`self.on_bar`）。`use_database=False`时依次尝试交易接口、数据服务、本地数据库；`use_database=True`时直接查询本地数据库。
+- `load_bar`：加载最近`days`天的历史K线，并逐根推送给`callback`（默认为`self.on_bar`）。`use_database=False`时按交易接口、数据服务、本地数据库的顺序查询，设为`True`则直接从本地数据库读取。
 - `load_tick`：加载历史Tick数据并逐笔调用`self.on_tick`，用于Tick级别策略初始化。
 - `get_engine_type`：返回`EngineType.LIVE`或`EngineType.BACKTESTING`，用于区分实盘与回测环境。
 - `get_pricetick` / `get_size`：分别返回交易合约的最小价格跳动与合约乘数。

@@ -21,7 +21,7 @@ class SpreadStrategyTemplate:
     ) -> None: ...
 ```
 
-价差交易策略基类，负责监听合成价差行情并调度`SpreadAlgoTemplate`算法执行。
+价差交易策略基类，负责监听合成价差行情并调度`SpreadAlgoTemplate`算法执行。同一子类可直接接入实盘引擎（`SpreadStrategyEngine`）或回测引擎（`BacktestingEngine`）。
 
 ### 类属性与实例属性
 
@@ -29,7 +29,7 @@ class SpreadStrategyTemplate:
 | --- | --- | --- | --- |
 | `author` | `str` | 类属性 | 策略作者名称，默认`""` |
 | `parameters` | `list[str]` | 类属性 | 暴露给引擎与界面的参数名列表（仅支持`str`、`int`、`float`、`bool`类型字段） |
-| `variables` | `list` | 类属性 | 实例化时自动在头部插入`"inited"`与`"trading"` |
+| `variables` | `list[str]` | 类属性 | 实例化时自动在头部插入`"inited"`与`"trading"` |
 | `strategy_engine` | `StrategyEngineProtocol` | 实例属性 | 绑定的价差策略实盘引擎或回测引擎 |
 | `strategy_name` | `str` | 实例属性 | 策略实例名称 |
 | `spread` | `SpreadData` | 实例属性 | 绑定的价差定义对象 |

@@ -21,14 +21,14 @@ class Event:
     def __init__(self, type: str, data: Any = None) -> None: ...
 ```
 
-事件载体对象。
+事件对象。
 
 ### 属性
 
 | 属性名 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `type` | `str` | 必填 | 事件类型字符串（用于匹配已注册的监听函数列表） |
-| `data` | `Any` | `None` | 事件携带的数据载荷（如`TickData`、`OrderData`等；`EVENT_TIMER`时为`None`） |
+| `data` | `Any` | `None` | 事件携带的数据（如`TickData`、`OrderData`等；`EVENT_TIMER`时为`None`） |
 
 ---
 

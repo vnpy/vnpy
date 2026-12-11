@@ -65,43 +65,43 @@
 ### 1. 导入组件与定义类骨架
 
 ```python
-from vnpy.trader.utility import ArrayManager, BarGenerator
+from vnpy.trader.utility import BarGenerator, ArrayManager
 from vnpy_spreadtrading import (
-    BarData,
-    SpreadAlgoTemplate,
     SpreadStrategyTemplate,
+    SpreadAlgoTemplate,
     TickData,
+    BarData
 )
 
 
 class StatisticalArbitrageStrategy(SpreadStrategyTemplate):
     """基于布林带的价差均值回归示例策略。"""
 
-    author: str = "用Python的交易员"
+    author = "用Python的交易员"
 
-    boll_window: int = 20
-    boll_dev: int = 2
-    max_pos: int = 10
-    payup: int = 10
-    interval: int = 5
+    boll_window = 20
+    boll_dev = 2
+    max_pos = 10
+    payup = 10
+    interval = 5
 
-    spread_pos: float = 0.0
-    boll_up: float = 0.0
-    boll_down: float = 0.0
-    boll_mid: float = 0.0
+    spread_pos = 0.0
+    boll_up = 0.0
+    boll_down = 0.0
+    boll_mid = 0.0
 
-    parameters: list[str] = [
+    parameters = [
         "boll_window",
         "boll_dev",
         "max_pos",
         "payup",
-        "interval",
+        "interval"
     ]
-    variables: list[str] = [
+    variables = [
         "spread_pos",
         "boll_up",
         "boll_down",
-        "boll_mid",
+        "boll_mid"
     ]
 ```
 
@@ -114,8 +114,8 @@ class StatisticalArbitrageStrategy(SpreadStrategyTemplate):
         """策略初始化回调：构建价差K线容器并加载历史数据。"""
         self.write_log("策略初始化")
 
-        self.bg: BarGenerator = BarGenerator(self.on_spread_bar)
-        self.am: ArrayManager = ArrayManager()
+        self.bg = BarGenerator(self.on_spread_bar)
+        self.am = ArrayManager()
 
         self.load_bar(10)
 
@@ -132,11 +132,11 @@ class StatisticalArbitrageStrategy(SpreadStrategyTemplate):
 
 数据加载与状态切换说明：
 
-- `load_bar(days, interval=Interval.MINUTE)`：默认加载10个自然日的各腿历史K线并合成为价差K线回放给`on_spread_bar`。实盘时优先查询数据服务，未查询到数据时再读取本地数据库；若某时间段内任意一条腿缺失数据，该时间段会被自动丢弃。
+- `load_bar(days, interval=Interval.MINUTE, callback=None)`：加载最近`days`天的各腿历史K线，合成为价差K线后推送给`callback`（默认`self.on_spread_bar`）。实盘时优先查询数据服务，未查询到数据时再读取本地数据库；若某时间段内任意一条腿缺失数据，该时间段会被自动丢弃。
 - `load_tick(days)`：若策略直接基于价差Tick运行，需先在`SpreadTrading`创建价差后通过[DataRecorder](../app/data_recorder.md)录制`价差名.LOCAL`的Tick数据，再调用`load_tick`从数据库加载。
 - 交易状态约束：`on_start`返回后`trading`才置为`True`（未启动时调用`start_long_algo`/`start_short_algo`会返回空字符串`""`）；`on_stop`返回后`trading`置为`False`。
 
-### 3. 价差行情链路与算法调度
+### 3. 价差行情回调与算法调度
 
 实盘中，价差策略通过三层行情回调衔接盘口与K线：
 
@@ -144,12 +144,12 @@ class StatisticalArbitrageStrategy(SpreadStrategyTemplate):
 2. `on_spread_tick`：由策略在`on_spread_data`内调用，将`get_spread_tick()`生成的价差Tick推入`BarGenerator`合成1分钟价差K线；
 3. `on_spread_bar`：在1分钟价差K线走完后由`BarGenerator`回调，计算指标并调度做多/做空算法。
 
-回测时，K线回测会将合成的价差K线直接推送到`on_spread_bar`；Tick回测则与实盘链路相同，先触发`on_spread_data`，再经由`on_spread_tick`进入`BarGenerator`合成价差K线。
+回测时，K线回测会将合成的价差K线直接推送到`on_spread_bar`；Tick回测则与实盘一致，先触发`on_spread_data`，再经由`on_spread_tick`进入`BarGenerator`合成价差K线。
 
 ```python
     def on_spread_data(self) -> None:
         """价差盘口更新回调：转为价差Tick推送。"""
-        tick: TickData = self.get_spread_tick()
+        tick = self.get_spread_tick()
         self.on_spread_tick(tick)
 
     def on_spread_tick(self, tick: TickData) -> None:
@@ -165,7 +165,8 @@ class StatisticalArbitrageStrategy(SpreadStrategyTemplate):
             return
 
         self.boll_mid = self.am.sma(self.boll_window)
-        self.boll_up, self.boll_down = self.am.boll(self.boll_window, self.boll_dev)
+        self.boll_up, self.boll_down = self.am.boll(
+            self.boll_window, self.boll_dev)
 
         if not self.spread_pos:
             if bar.close_price >= self.boll_up:
@@ -173,14 +174,14 @@ class StatisticalArbitrageStrategy(SpreadStrategyTemplate):
                     bar.close_price - 10,
                     self.max_pos,
                     payup=self.payup,
-                    interval=self.interval,
+                    interval=self.interval
                 )
             elif bar.close_price <= self.boll_down:
                 self.start_long_algo(
                     bar.close_price + 10,
                     self.max_pos,
                     payup=self.payup,
-                    interval=self.interval,
+                    interval=self.interval
                 )
         elif self.spread_pos < 0:
             if bar.close_price <= self.boll_mid:
@@ -188,7 +189,7 @@ class StatisticalArbitrageStrategy(SpreadStrategyTemplate):
                     bar.close_price + 10,
                     abs(self.spread_pos),
                     payup=self.payup,
-                    interval=self.interval,
+                    interval=self.interval
                 )
         else:
             if bar.close_price >= self.boll_mid:
@@ -196,7 +197,7 @@ class StatisticalArbitrageStrategy(SpreadStrategyTemplate):
                     bar.close_price - 10,
                     abs(self.spread_pos),
                     payup=self.payup,
-                    interval=self.interval,
+                    interval=self.interval
                 )
 
         self.put_event()

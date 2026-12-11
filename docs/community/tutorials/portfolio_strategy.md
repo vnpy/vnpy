@@ -9,7 +9,7 @@
 | 对比维度 | CTA策略（`CtaTemplate`） | 多合约组合策略（`StrategyTemplate`） |
 | --- | --- | --- |
 | 交易标的 | 单个`vt_symbol: str` | 多个`vt_symbols: list[str]` |
-| K线推送 | `on_bar(bar: BarData)`逐合约推送 | `on_bars(bars: dict[str, BarData])`按时间切片整体推送 |
+| K线推送 | `on_bar(bar: BarData)`逐合约推送 | `on_bars(bars: dict[str, BarData])`按同一时间点整体推送 |
 | 持仓管理 | 访问`self.pos` | 按合约查询`self.get_pos(vt_symbol)` |
 | 调仓方式 | 手动调用`buy`/`sell`/`short`/`cover` | 推荐通过`set_target`+`rebalance_portfolio`自动调仓 |
 | 委托与停止单 | 提供`on_order`/`on_trade`与本地停止单`stop=True` | 无`on_order`/`on_trade`与本地停止单；通过`get_pos`/`get_order`查询 |
@@ -72,41 +72,42 @@
 ```python
 from datetime import datetime
 
-from vnpy.trader.constant import Direction
-from vnpy.trader.object import BarData, TickData
 from vnpy.trader.utility import ArrayManager
-from vnpy_portfoliostrategy import StrategyEngine, StrategyTemplate
+from vnpy.trader.object import TickData, BarData
+from vnpy.trader.constant import Direction
+
+from vnpy_portfoliostrategy import StrategyTemplate, StrategyEngine
 from vnpy_portfoliostrategy.utility import PortfolioBarGenerator
 
 
 class TrendFollowingStrategy(StrategyTemplate):
-    """ATR-RSI多合约目标调仓示例策略。"""
+    """ATR-RSI趋势跟踪策略"""
 
-    author: str = "用Python的交易员"
+    author = "用Python的交易员"
 
-    atr_window: int = 22
-    atr_ma_window: int = 10
-    rsi_window: int = 5
-    rsi_entry: int = 16
-    trailing_percent: float = 0.8
-    fixed_size: int = 1
-    price_add: int = 5
+    atr_window = 22
+    atr_ma_window = 10
+    rsi_window = 5
+    rsi_entry = 16
+    trailing_percent = 0.8
+    fixed_size = 1
+    price_add = 5
 
-    rsi_buy: int = 0
-    rsi_sell: int = 0
+    rsi_buy = 0
+    rsi_sell = 0
 
-    parameters: list[str] = [
+    parameters = [
         "price_add",
         "atr_window",
         "atr_ma_window",
         "rsi_window",
         "rsi_entry",
         "trailing_percent",
-        "fixed_size",
+        "fixed_size"
     ]
-    variables: list[str] = [
+    variables = [
         "rsi_buy",
-        "rsi_sell",
+        "rsi_sell"
     ]
 ```
 
@@ -120,9 +121,9 @@ class TrendFollowingStrategy(StrategyTemplate):
         strategy_engine: StrategyEngine,
         strategy_name: str,
         vt_symbols: list[str],
-        setting: dict,
+        setting: dict
     ) -> None:
-        """初始化多合约指标缓存与组合K线生成器。"""
+        """构造函数"""
         super().__init__(strategy_engine, strategy_name, vt_symbols, setting)
 
         self.rsi_data: dict[str, float] = {}
@@ -133,11 +134,12 @@ class TrendFollowingStrategy(StrategyTemplate):
 
         self.last_tick_time: datetime | None = None
 
+        # 创建每个合约的ArrayManager
         self.ams: dict[str, ArrayManager] = {}
         for vt_symbol in self.vt_symbols:
             self.ams[vt_symbol] = ArrayManager()
 
-        self.pbg: PortfolioBarGenerator = PortfolioBarGenerator(self.on_bars)
+        self.pbg = PortfolioBarGenerator(self.on_bars)
 ```
 
 `PortfolioBarGenerator`的多周期K线切片合成用法与`ArrayManager`（默认长度`100`）的缓存机制见[行情、K线合成与序列容器](../concepts/data_pipeline.md)。
@@ -163,7 +165,7 @@ class TrendFollowingStrategy(StrategyTemplate):
         self.write_log("策略停止")
 ```
 
-- `load_bars(days, interval=Interval.MINUTE)`会按合约加载历史K线并组装为时间切片回放给`on_bars`。其中`days`在回测时按**交易日**计算，在实盘时按**自然日**计算，实盘建议适当多留余量。
+- `load_bars(days, interval=Interval.MINUTE)`会按合约加载最近`days`天的历史K线，并将同一时间点所有合约的K线打包推送给`on_bars`。
 - `on_init`返回后`inited`置为`True`，`on_start`返回后`trading`置为`True`（请勿在`on_start`内下单），`on_stop`返回后`trading`置为`False`。
 
 ### 4. 行情接收、目标仓位与自动调仓
@@ -176,7 +178,8 @@ class TrendFollowingStrategy(StrategyTemplate):
         self.pbg.update_tick(tick)
 
     def on_bars(self, bars: dict[str, BarData]) -> None:
-        """K线切片回调：更新指标、设定目标仓位并执行调仓。"""
+        """K线切片回调"""
+        # 更新K线计算RSI数值
         for vt_symbol, bar in bars.items():
             am: ArrayManager = self.ams[vt_symbol]
             am.update_bar(bar)
@@ -191,7 +194,7 @@ class TrendFollowingStrategy(StrategyTemplate):
             self.atr_ma[vt_symbol] = atr_array[-self.atr_ma_window:].mean()
             self.rsi_data[vt_symbol] = am.rsi(self.rsi_window)
 
-            current_pos: int = self.get_pos(vt_symbol)
+            current_pos = self.get_pos(vt_symbol)
             if current_pos == 0:
                 self.intra_trade_high[vt_symbol] = bar.high_price
                 self.intra_trade_low[vt_symbol] = bar.low_price
@@ -205,26 +208,20 @@ class TrendFollowingStrategy(StrategyTemplate):
                         self.set_target(vt_symbol, 0)
 
             elif current_pos > 0:
-                self.intra_trade_high[vt_symbol] = max(
-                    self.intra_trade_high[vt_symbol], bar.high_price
-                )
+                self.intra_trade_high[vt_symbol] = max(self.intra_trade_high[vt_symbol], bar.high_price)
                 self.intra_trade_low[vt_symbol] = bar.low_price
 
-                long_stop: float = self.intra_trade_high[vt_symbol] * (
-                    1 - self.trailing_percent / 100
-                )
+                long_stop = self.intra_trade_high[vt_symbol] * (1 - self.trailing_percent / 100)
+
                 if bar.close_price <= long_stop:
                     self.set_target(vt_symbol, 0)
 
             elif current_pos < 0:
-                self.intra_trade_low[vt_symbol] = min(
-                    self.intra_trade_low[vt_symbol], bar.low_price
-                )
+                self.intra_trade_low[vt_symbol] = min(self.intra_trade_low[vt_symbol], bar.low_price)
                 self.intra_trade_high[vt_symbol] = bar.high_price
 
-                short_stop: float = self.intra_trade_low[vt_symbol] * (
-                    1 + self.trailing_percent / 100
-                )
+                short_stop = self.intra_trade_low[vt_symbol] * (1 + self.trailing_percent / 100)
+
                 if bar.close_price >= short_stop:
                     self.set_target(vt_symbol, 0)
 
@@ -232,13 +229,8 @@ class TrendFollowingStrategy(StrategyTemplate):
 
         self.put_event()
 
-    def calculate_price(
-        self,
-        vt_symbol: str,
-        direction: Direction,
-        reference: float,
-    ) -> float:
-        """计算调仓委托价格（在收盘参考价基础上加减超价）。"""
+    def calculate_price(self, vt_symbol: str, direction: Direction, reference: float) -> float:
+        """计算调仓委托价格（支持按需重载实现）"""
         if direction == Direction.LONG:
             price: float = reference + self.price_add
         else:

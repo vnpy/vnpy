@@ -71,7 +71,7 @@ from vnpy_ctastrategy import (
 class BollChannelStrategy(CtaTemplate):
     """布林带通道突破与ATR移动止损示例策略。"""
 
-    author: str = "用Python的交易员"
+    author = "用Python的交易员"
 
     boll_window: int = 18
     boll_dev: float = 3.4
@@ -89,15 +89,15 @@ class BollChannelStrategy(CtaTemplate):
     long_stop: float = 0
     short_stop: float = 0
 
-    parameters: list[str] = [
+    parameters = [
         "boll_window",
         "boll_dev",
         "cci_window",
         "atr_window",
         "sl_multiplier",
-        "fixed_size",
+        "fixed_size"
     ]
-    variables: list[str] = [
+    variables = [
         "boll_up",
         "boll_down",
         "cci_value",
@@ -105,7 +105,7 @@ class BollChannelStrategy(CtaTemplate):
         "intra_trade_high",
         "intra_trade_low",
         "long_stop",
-        "short_stop",
+        "short_stop"
     ]
 ```
 
@@ -118,8 +118,8 @@ class BollChannelStrategy(CtaTemplate):
         """策略初始化回调：构建K线容器并加载历史数据。"""
         self.write_log("策略初始化")
 
-        self.bg: BarGenerator = BarGenerator(self.on_bar, 15, self.on_15min_bar)
-        self.am: ArrayManager = ArrayManager()
+        self.bg = BarGenerator(self.on_bar, 15, self.on_15min_bar)
+        self.am = ArrayManager()
 
         self.load_bar(10)
 
@@ -135,11 +135,11 @@ class BollChannelStrategy(CtaTemplate):
 需要注意以下两点：
 
 - K线合成与缓存：`BarGenerator`的多周期合成规则与`ArrayManager`（默认长度`100`）的缓存机制见[行情、K线合成与序列容器](../concepts/data_pipeline.md)。
-- 生命周期与历史数据加载：`load_bar(10)`加载10个自然日的历史K线用于计算技术指标。`on_init`返回后`inited`置为`True`，`on_start`返回后`trading`置为`True`（**请勿在`on_start`内下单**），`on_stop`返回后`trading`置为`False`并自动撤单同步变量；完整机制见[回测与实盘同构机制及撮合规则](../concepts/backtest_and_livetrading.md)。
+- 生命周期与历史数据加载：`load_bar(10)`加载10天的历史K线用于计算技术指标。`on_init`返回后`inited`置为`True`，`on_start`返回后`trading`置为`True`（**请勿在`on_start`内下单**），`on_stop`返回后`trading`置为`False`并自动撤单同步变量；完整机制见[回测与实盘同构机制及撮合规则](../concepts/backtest_and_livetrading.md)。
 
 ### 3. 行情接收与多周期合成
 
-实盘中，底层接口推送实时Tick触发`on_tick`，经`BarGenerator`合成1分钟K线后触发`on_bar`，再合成15分钟K线；K线回测中，引擎加载指定的历史K线（本例为1分钟线）直接推送到`on_bar`，再由`BarGenerator`合成15分钟K线（Tick回测则与实盘相同，经`on_tick`推送），从而保持两套环境的数据链路一致：
+实盘中，底层接口推送实时Tick触发`on_tick`，经`BarGenerator`合成1分钟K线后触发`on_bar`，再合成15分钟K线；K线回测中，引擎加载指定的历史K线（本例为1分钟线）直接推送到`on_bar`，再由`BarGenerator`合成15分钟K线（Tick回测则与实盘相同，经`on_tick`推送），从而保证两套环境的数据处理流程一致：
 
 ```python
     def on_tick(self, tick: TickData) -> None:
@@ -160,7 +160,7 @@ class BollChannelStrategy(CtaTemplate):
         """15分钟K线回调：计算指标并挂出突破/止损停止单。"""
         self.cancel_all()
 
-        am: ArrayManager = self.am
+        am = self.am
         am.update_bar(bar)
         if not am.inited:
             return
@@ -204,7 +204,7 @@ class BollChannelStrategy(CtaTemplate):
 
 ### 5. 委托与成交回报回调
 
-策略净逻辑持仓`self.pos`由CTA引擎在成交时自动维护，常规策略只需在`on_trade`中刷新界面状态即可；若需要精细跟踪每笔委托或停止单的触发过程，再在对应回调中补充处理逻辑：
+策略净持仓`self.pos`由CTA引擎在成交时自动维护，常规策略只需在`on_trade`中刷新界面状态即可；若需要精细跟踪每笔委托或停止单的触发过程，再在对应回调中补充处理逻辑：
 
 ```python
     def on_order(self, order: OrderData) -> None:
@@ -224,7 +224,7 @@ class BollChannelStrategy(CtaTemplate):
 
 ## 其他常用参数与辅助方法
 
-- 加载历史数据：`load_bar(days, interval=Interval.MINUTE, callback=None, use_database=False)`按自然日加载历史K线并回放给`callback`（默认`self.on_bar`）；`use_database=False`时依次尝试交易接口、数据服务、本地数据库，设为`True`则直接读取本地数据库。Tick级策略改用`load_tick(days)`。
+- 加载历史数据：`load_bar(days, interval=Interval.MINUTE, callback=None, use_database=False)`加载最近`days`天的历史K线并推送给`callback`（默认`self.on_bar`）；`use_database=False`时依次尝试交易接口、数据服务、本地数据库，设为`True`则直接读取本地数据库。Tick级策略改用`load_tick(days)`。
 - 环境与通知：`get_pricetick()`、`get_size()`、`get_engine_type()`分别查询最小变动价位、合约乘数以及当前处于实盘还是回测；`send_notification(msg)`（兼容`send_email`）通过全局配置的邮箱或微信推送通知（需`inited`为`True`）。完整方法签名见[CTA策略模板API参考](../api_reference/cta_template.md)。
 
 ---
@@ -232,7 +232,7 @@ class BollChannelStrategy(CtaTemplate):
 ## 回测、实盘与延伸阅读
 
 - 历史回测与参数优化：
-  - 脚本回测与多进程优化见[CTA策略回测与优化](../howto/cta_backtest.md)（首次接触可先看[脚本回测快速上手](../install/quickstart_backtest.md)）。
+  - 脚本回测与多进程优化见[CTA策略回测与优化](../howto/cta_backtest.md)。
   - 图形界面回测见[CtaBacktester模块](../app/cta_backtester.md)。
 - 实盘运行：
   - 图形界面托管运行见[CtaStrategy应用模块](../app/cta_strategy.md)。
