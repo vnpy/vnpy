@@ -28,8 +28,8 @@ class CtaTemplate(ABC):
 | 属性名 | 类型 | 归属 | 说明 |
 | --- | --- | --- | --- |
 | `author` | `str` | 类属性 | 策略作者名称，默认`""` |
-| `parameters` | `list` | 类属性 | 暴露给引擎与界面的参数名列表（仅支持`str`、`int`、`float`、`bool`类型字段） |
-| `variables` | `list` | 类属性 | 暴露给引擎、界面及持久化的状态变量名列表；实例化时引擎自动在头部插入`"inited"`、`"trading"`、`"pos"` |
+| `parameters` | `list` | 类属性 | 用于界面显示和编辑的策略参数名列表（仅支持`str`、`int`、`float`、`bool`类型） |
+| `variables` | `list` | 类属性 | 用于界面显示和保存的状态变量名列表（仅支持`str`、`int`、`float`、`bool`类型） |
 | `cta_engine` | `Any` | 实例属性 | 当前绑定的CTA实盘或回测引擎实例 |
 | `strategy_name` | `str` | 实例属性 | 策略实例名称 |
 | `vt_symbol` | `str` | 实例属性 | 交易合约本地代码（`symbol.EXCHANGE`） |
@@ -124,7 +124,7 @@ def cancel_order(self, vt_orderid: str) -> None
 def cancel_all(self) -> None
 ```
 
-- 四个方向封装对应关系：`buy`（`LONG / OPEN`）、`sell`（`SHORT / CLOSE`）、`short`（`SHORT / OPEN`）、`cover`（`LONG / CLOSE`），均委托给`send_order`。
+- `buy` / `sell` / `short` / `cover`：分别对应买入开仓（`LONG / OPEN`）、卖出平仓（`SHORT / CLOSE`）、卖出开仓（`SHORT / OPEN`）、买入平仓（`LONG / CLOSE`），底层均调用`send_order`。
 - `stop`：为`True`时发送停止单（接口不支持交易所停止单时自动转为本地停止单）。
 - `lock`：为`True`时启用锁仓转换（有昨仓先平昨，剩余改反向开仓以规避平今费用）。
 - `net`：为`True`时启用净仓转换（基于账户整体净仓位调整开平方向）；与`lock`互斥。
@@ -188,7 +188,7 @@ class CtaSignal(ABC):
     def get_signal_pos(self) -> Any
 ```
 
-- `TargetPosTemplate`：继承自`CtaTemplate`的目标持仓管理模板，自动在`variables`中追加`"target_pos"`，负责按目标净仓位撤旧单并追价补单。
+- `TargetPosTemplate`：继承自`CtaTemplate`的目标持仓管理模板，自动在`variables`中追加`"target_pos"`，负责按目标持仓撤销未成交委托并按最新价追价发单。
 - `CtaSignal`：用于将多信号拆分组合的轻量信号基类，内部维护`self.signal_pos`。
 
 ---

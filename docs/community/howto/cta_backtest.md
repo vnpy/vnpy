@@ -39,9 +39,10 @@ engine.show_chart()
 ```
 
 - 示例中的`IF888.CFFEX`为米筐连续合约代码，仅用于示范，实际使用时请根据需求自行调整。
+- 交易成本设置：开发初期可以先将`rate`和`slippage`设为`0`快速验证策略逻辑；评估实际表现时，应结合品种费率与盘口情况填入合理的手续费率和滑点，避免高频策略在忽略成本时出现虚高收益。
 - `add_strategy(AtrRsiStrategy, {})`第二个参数为策略参数字典；传入空字典`{}`时使用策略类定义的默认参数，传入如`{"atr_length": 20}`则覆盖对应参数。
 - `show_chart()`使用Plotly绘制账户净值、净值回撤、每日盈亏和盈亏分布四张子图。
-- 单次回测完成后，可通过`engine.get_all_trades()`、`engine.get_all_orders()`、`engine.get_all_daily_results()`提取全部成交、限价委托与逐日盯市对象列表用于自定义分析。
+- 单次回测完成后，可通过`engine.get_all_trades()`、`engine.get_all_orders()`、`engine.get_all_daily_results()`提取全部成交记录、限价委托和每日盈亏结果，用于自定义分析。
 
 ---
 

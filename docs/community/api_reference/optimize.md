@@ -86,4 +86,4 @@ def run_ga_optimization(
 
 - `check_optimization_setting`：校验参数组合列表与`target_name`是否均非空，未通过时调用`output`提示并返回`False`。
 - `run_bf_optimization`：多进程穷举评估全部参数组合，按`key_func`降序返回结果列表（`max_workers=None`时默认使用系统CPU核心数）。
-- `run_ga_optimization`：多进程执行遗传算法参数寻优并缓存已评估组合，按`key_func`降序返回结果列表（未指定时默认取`mu = int(pop_size * 0.8)`、`lambda_ = pop_size`、`mutpb = 1.0 - cxpb`）。
+- `run_ga_optimization`：多进程执行遗传算法参数寻优，按`key_func`降序返回结果列表。

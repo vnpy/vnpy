@@ -32,7 +32,9 @@
 
 ## 参数与状态变量
 
-策略中需要对外配置或展示的字段，分别通过类属性`parameters`与`variables`声明：
+虽然策略的参数和变量都从属于策略类，但策略参数是固定的（由交易员从外部指定），而策略变量则在交易的过程中随着策略的状态而变化，所以策略变量一开始只需要初始化为对应的基础类型（例如整数设为`0`，浮点数设为`0.0`，字符串设为`""`）。如果需要CTA引擎在运行过程中将它们显示在图形界面上，并在数据刷新、停止策略时保存数值，就需要把参数和变量的名字以字符串形式分别添加到类属性`parameters`与`variables`列表中。
+
+本例的策略参数（`parameters`）如下：
 
 | 参数名 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -43,7 +45,18 @@
 | `sl_multiplier` | `5.2` | ATR移动止损倍数 |
 | `fixed_size` | `1` | 单次开仓手数 |
 
-状态变量（`variables`）包括`boll_up`、`boll_down`、`cci_value`、`atr_value`、`intra_trade_high`、`intra_trade_low`、`long_stop`、`short_stop`，初始值统一设为`0`。引擎在实例化策略时还会自动在`variables`头部插入`inited`、`trading`与`pos`。
+本例的状态变量（`variables`）如下：
+
+| 变量名 | 初始值 | 说明 |
+| --- | --- | --- |
+| `boll_up` | `0` | 布林带上轨价格 |
+| `boll_down` | `0` | 布林带下轨价格 |
+| `cci_value` | `0` | 当前CCI指标值 |
+| `atr_value` | `0` | 当前ATR指标值 |
+| `intra_trade_high` | `0` | 持仓期间最高价 |
+| `intra_trade_low` | `0` | 持仓期间最低价 |
+| `long_stop` | `0` | 多头移动止损价 |
+| `short_stop` | `0` | 空头移动止损价 |
 
 > **类型限制**：`parameters`和`variables`列表中声明的字段仅支持`str`、`int`、`float`、`bool`四种基础类型，用于界面显示、参数编辑以及实盘停机时的JSON持久化。`BarGenerator`、`ArrayManager`或自定义字典等对象应作为实例属性在`on_init`（或`__init__`）中创建。
 
@@ -111,7 +124,7 @@ class BollChannelStrategy(CtaTemplate):
 
 ### 2. 生命周期回调与K线工具初始化
 
-`CtaTemplate`的默认`__init__`已完成引擎绑定、变量列表拷贝与参数更新，因此常规策略无需重写`__init__`，直接在`on_init`中初始化`BarGenerator`和`ArrayManager`即可：
+`CtaTemplate`中以`on`开头的函数称为回调函数，在编写策略的过程中能够用来接收数据或者接收状态更新，当某一事件发生时会被CTA策略引擎自动调用（无需在策略中主动操作）。`CtaTemplate`的默认`__init__`已完成引擎绑定、变量列表拷贝与参数更新，因此常规策略无需重写`__init__`，直接在`on_init`中初始化`BarGenerator`和`ArrayManager`即可：
 
 ```python
     def on_init(self) -> None:
@@ -135,7 +148,7 @@ class BollChannelStrategy(CtaTemplate):
 需要注意以下两点：
 
 - K线合成与缓存：`BarGenerator`的多周期合成规则与`ArrayManager`（默认长度`100`）的缓存机制见[行情、K线合成与序列容器](../concepts/data_pipeline.md)。
-- 生命周期与历史数据加载：`load_bar(10)`加载10天的历史K线用于计算技术指标。`on_init`返回后`inited`置为`True`，`on_start`返回后`trading`置为`True`（**请勿在`on_start`内下单**），`on_stop`返回后`trading`置为`False`并自动撤单同步变量；完整机制见[回测与实盘同构机制及撮合规则](../concepts/backtest_and_livetrading.md)。
+- 生命周期与历史数据加载：`load_bar(10)`加载10天的历史K线用于计算技术指标。`on_init`返回后`inited`置为`True`，`on_start`返回后`trading`置为`True`（**请勿在`on_start`内下单**），`on_stop`返回后`trading`置为`False`并自动撤销未成交委托、同步保存变量；完整机制见[回测与实盘同构机制及撮合规则](../concepts/backtest_and_livetrading.md)。
 
 ### 3. 行情接收与多周期合成
 
@@ -199,7 +212,7 @@ class BollChannelStrategy(CtaTemplate):
 
 1. 先调用`self.cancel_all()`：每根新K线开始时指标与挂单价都会更新，先撤掉上一周期未成交的挂单，避免新旧委托并存。
 2. 检查`am.inited`：在历史K线数量未达到`ArrayManager.size`前直接返回，避免指标出现无效值。
-3. 发送委托与停止单：通过`buy`/`sell`/`short`/`cover`发出开平仓委托，示例中的第三个位置参数`True`对应`stop=True`（发送本地停止单）。四个下单指令的开平语义、停止单触发及`lock`/`net`转换机制详见[委托流转与持仓管理](../concepts/order_and_position.md)。
+3. 发送委托与停止单：通过`buy`/`sell`/`short`/`cover`发出开平仓委托，示例中的第三个位置参数`True`对应`stop=True`（发送停止单）。通道突破与移动止损通常采用停止单，以便在盘中价格触及目标位时及时触发，避免等到K线收盘才判断而错过行情或扩大亏损。四个下单指令的开平语义、停止单触发及`lock`/`net`转换机制详见[委托流转与持仓管理](../concepts/order_and_position.md)。
 4. 调用`self.put_event()`：通知图形界面刷新指标变量显示（仅在`self.inited`为`True`后生效）。
 
 ### 5. 委托与成交回报回调

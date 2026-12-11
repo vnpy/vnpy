@@ -34,7 +34,7 @@ spread = SpreadData(
 
 - `variable_symbols`与`price_formula`：定义公式变量与对应的合约代码，并指定价差价格计算公式（如`"A-B"`）。
 - `active_symbol`：指定主动腿合约代码。
-- `compile_formula=False`：回测时不预编译公式对象，使`SpreadData`可以被`multiprocessing`序列化，从而支持后续的多进程参数优化。
+- `compile_formula=False`：回测时不预编译公式，以支持后续的多进程参数优化。
 
 ---
 
@@ -68,6 +68,8 @@ for trade in engine.trades.values():
     print(trade)
 ```
 
+示例将`rate`和`slippage`设为`0`便于快速验证策略逻辑；评估实际表现时，应结合品种费率与盘口情况填入合理的手续费率和滑点，避免高频策略在忽略成本时出现虚高收益。
+
 ---
 
 ## 配置参数优化空间
@@ -99,5 +101,5 @@ engine.run_bf_optimization(setting)
 ```
 
 - `max_workers`与`output`：`max_workers`限制并行进程数（默认`None`）；`output`控制是否打印每组结果（默认`True`）。
-- 遗传算法参数：价差回测仅可配置`max_workers`、`ngen`（默认`30`，每代族群固定为`100`）和`output`参数。
+- 遗传算法参数：价差回测仅可配置`max_workers`、`ngen`（默认`30`，族群大小默认为`100`）和`output`参数。
 - 穷举与遗传算法机制、参数含义与限制及多进程运行注意事项见[回测与实盘同构机制及撮合规则](../concepts/backtest_and_livetrading.md)。

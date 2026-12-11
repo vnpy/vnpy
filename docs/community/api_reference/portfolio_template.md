@@ -28,8 +28,8 @@ class StrategyTemplate(ABC):
 | 属性名 | 类型 | 归属 | 说明 |
 | --- | --- | --- | --- |
 | `author` | `str` | 类属性 | 策略作者名称，默认`""` |
-| `parameters` | `list` | 类属性 | 暴露给引擎与界面的参数名列表（仅支持`str`、`int`、`float`、`bool`类型字段） |
-| `variables` | `list` | 类属性 | 实例化时自动在头部插入`"inited"`、`"trading"`、`"pos_data"`、`"target_data"` |
+| `parameters` | `list` | 类属性 | 用于界面显示和编辑的策略参数名列表（仅支持`str`、`int`、`float`、`bool`类型） |
+| `variables` | `list` | 类属性 | 用于界面显示和保存的状态变量名列表（仅支持`str`、`int`、`float`、`bool`类型） |
 | `strategy_engine` | `Any` | 实例属性 | 绑定的组合实盘引擎或回测引擎 |
 | `strategy_name` | `str` | 实例属性 | 策略实例名称 |
 | `vt_symbols` | `list[str]` | 实例属性 | 策略交易的合约本地代码列表 |
@@ -84,7 +84,7 @@ def calculate_price(
 ```
 
 - `set_target`：设定指定合约目标仓位（持续保持直至下次修改，并随`sync_data`持久化）。
-- `rebalance_portfolio`：先调用`cancel_all()`，随后仅针对`bars`中存在行情的合约按`get_target - get_pos`差额计算先平后开委托并调用`calculate_price`定价。
+- `rebalance_portfolio`：先调用`cancel_all()`撤销活动委托，再针对`bars`中有行情的合约，按目标仓位与当前持仓的差额自动拆分先平后开委托，并通过`calculate_price`计算委托价格。
 - `calculate_price`：默认直接返回`reference`（即`bar.close_price`），子类可按需重载。
 
 ### 手动委托与撤单方法

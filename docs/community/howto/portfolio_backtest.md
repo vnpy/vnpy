@@ -51,7 +51,8 @@ setting = {
 engine.add_strategy(PairTradingStrategy, setting)
 ```
 
-示例中的`y888.DCE`、`p888.DCE`为米筐连续合约代码，仅用于示范，实际使用时请根据需求自行调整。
+- 示例中的`y888.DCE`、`p888.DCE`为米筐连续合约代码，仅用于示范，实际使用时请根据需求自行调整。
+- 交易成本设置：示例将`rates`和`slippages`设为`0`便于快速验证策略逻辑；评估实际表现时，应结合各品种费率与盘口情况填入合理的手续费率和滑点，避免高频策略在忽略成本时出现虚高收益。
 
 ---
 
@@ -65,7 +66,7 @@ engine.calculate_statistics()
 engine.show_chart()
 ```
 
-回测时，引擎会按时间截面将同一时刻所有合约的K线打包成`bars: dict[str, BarData]`字典，统一推送给策略的`on_bars`回调。
+回测时，引擎会按时间截面将同一时刻有数据的合约K线打包成`bars: dict[str, BarData]`字典，统一推送给策略的`on_bars`回调。
 
 ---
 
@@ -87,7 +88,7 @@ setting.add_parameter("boll_dev", 1, 3, 1)
 
 ## 执行多进程参数优化
 
-组合回测引擎同样提供遗传算法（`run_ga_optimization`）与穷举算法（`run_bf_optimization`）两种多进程优化，按目标指标从高到低返回`(参数字符串, 目标指标数值, 统计指标字典)`三元组列表（注意首项为参数字典转成的字符串）：
+组合回测引擎同样提供遗传算法（`run_ga_optimization`）与穷举算法（`run_bf_optimization`）两种多进程优化，按目标指标从高到低返回`(参数字符串, 目标指标数值, 统计指标字典)`三元组列表：
 
 ```python
 # 遗传算法优化
@@ -98,5 +99,5 @@ engine.run_bf_optimization(setting)
 ```
 
 - `max_workers`与`output`：`max_workers`限制并行进程数（默认`None`）；`output`控制是否打印每组结果（默认`True`）。
-- 遗传算法参数：组合回测仅可配置`max_workers`、`ngen`（默认`30`，每代族群固定为`100`）和`output`参数。
+- 遗传算法参数：组合回测仅可配置`max_workers`、`ngen`（默认`30`，族群大小默认为`100`）和`output`参数。
 - 穷举与遗传算法机制、参数含义与限制及多进程运行注意事项见[回测与实盘同构机制及撮合规则](../concepts/backtest_and_livetrading.md)。

@@ -122,7 +122,13 @@ engine.cancel_order(vt_orderid)
 
 ### 查询接口
 
-所有查询接口均支持`use_df: bool = False`，默认返回数据对象或列表，设为`True`时转为`pandas.DataFrame`（无数据时返回`None`）：
+连接上交易接口并成功订阅数据后：
+
+- 底层接口不停向主引擎推送新的数据；
+- 主引擎里维护着一个`ticks`字典用于缓存不同标的的最新Tick数据（仅能缓存最新数据）；
+- 所有查询接口均支持`use_df: bool = False`，默认返回数据对象或列表，设为`True`时转为`pandas.DataFrame`（无数据时返回`None`），便于数据分析。
+
+常用查询接口按查询范围分为三类：
 
 - 单条查询：`get_tick(vt_symbol)`、`get_contract(vt_symbol)`、`get_order(vt_orderid)`、`get_account(vt_accountid)`、`get_position(vt_positionid)`、`get_position_by_symbol(vt_symbol, direction)`。其中`vt_accountid`格式为`接口名.资金账号`，`vt_positionid`格式为`接口名.合约.交易所.方向`（方向为`多`/`空`/`净`）。
 - 批量查询：`get_ticks(vt_symbols)`、`get_orders(vt_orderids)`、`get_trades(vt_orderid)`（返回该委托号对应的全部成交）。

@@ -44,7 +44,9 @@
 
 ## 参数与状态变量
 
-策略中需要对外配置或展示的字段，通过类属性`parameters`与`variables`声明：
+虽然策略的参数和变量都从属于策略类，但策略参数是固定的（由交易员从外部指定），而策略变量则在交易的过程中随着策略的状态而变化，所以策略变量一开始只需要初始化为对应的基础类型（例如整数设为`0`，浮点数设为`0.0`，字符串设为`""`）。如果需要价差策略引擎在运行过程中将它们显示在图形界面上并在数据刷新时更新数值，就需要把参数和变量的名字以字符串形式分别添加到类属性`parameters`与`variables`列表中。
+
+本例的策略参数（`parameters`）如下：
 
 | 参数名 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -54,7 +56,14 @@
 | `payup` | `10` | 算法下单时的超价跳数（作用于主动腿与被动腿对冲） |
 | `interval` | `5` | 算法检查撤单并重新发单的时间间隔（秒） |
 
-状态变量（`variables`）包括`spread_pos`、`boll_up`、`boll_down`与`boll_mid`；引擎在实例化时还会自动在`variables`头部插入`inited`与`trading`。
+本例的状态变量（`variables`）如下：
+
+| 变量名 | 初始值 | 说明 |
+| --- | --- | --- |
+| `spread_pos` | `0.0` | 当前价差净持仓 |
+| `boll_up` | `0.0` | 价差布林带上轨 |
+| `boll_down` | `0.0` | 价差布林带下轨 |
+| `boll_mid` | `0.0` | 价差布林带中轨 |
 
 > **类型限制**：`parameters`和`variables`中声明的字段仅支持`str`、`int`、`float`、`bool`四种基础类型。`BarGenerator`、`ArrayManager`等实例应在`on_init`（或`__init__`）中创建。
 
@@ -107,7 +116,7 @@ class StatisticalArbitrageStrategy(SpreadStrategyTemplate):
 
 ### 2. 生命周期回调与K线初始化
 
-`SpreadStrategyTemplate`的默认`__init__`已完成引擎、价差对象绑定与参数更新，直接在`on_init`中创建`BarGenerator`与`ArrayManager`并加载历史数据即可：
+`SpreadStrategyTemplate`的默认`__init__`已完成引擎、价差对象的绑定与参数更新，因此常规策略无需重写`__init__`，直接在`on_init`中创建`BarGenerator`与`ArrayManager`并加载历史数据即可：
 
 ```python
     def on_init(self) -> None:
@@ -208,7 +217,7 @@ class StatisticalArbitrageStrategy(SpreadStrategyTemplate):
 
 ### 4. 价差持仓与算法状态回调
 
-与CTA策略由引擎自动维护`self.pos`不同，价差模块的持仓由账户各条腿的底层持仓折算而来，`self.spread_pos`只是策略自己声明的变量——如果不在`on_spread_pos`中调用`self.get_spread_pos()`同步，它会一直停留在初始值`0.0`：
+与CTA策略由引擎自动维护`self.pos`不同，价差模块的持仓由该价差自身成交的各条腿持仓折算而来（账户内手动交易同一条腿不会计入），`self.spread_pos`只是策略自己声明的变量——如果不在`on_spread_pos`中调用`self.get_spread_pos()`同步，它会一直停留在初始值`0.0`：
 
 ```python
     def on_spread_pos(self) -> None:
@@ -227,7 +236,7 @@ class StatisticalArbitrageStrategy(SpreadStrategyTemplate):
 
 ## 其他常用参数与辅助方法
 
-- 算法调度参数：`start_long_algo`/`start_short_algo(price, volume, payup, interval, lock=False, extra=None)`返回算法编号`algoid`；`lock=True`开启锁仓转换；`extra`为预留的扩展参数字典（默认内置的`SpreadTakerAlgo`不使用，仅在继承`SpreadAlgoTemplate`编写自定义算法时用于传递额外配置）。停止算法调用`stop_algo(algoid)`或`stop_all_algos()`。
+- 算法调度参数：`start_long_algo`/`start_short_algo(price, volume, payup, interval, lock=False, extra=None)`返回算法编号`algoid`；`lock=True`开启锁仓转换；`extra`用于向自定义算法传递额外参数。停止算法调用`stop_algo(algoid)`或`stop_all_algos()`。
 - 价差与环境查询：`get_spread_tick()`与`get_spread_pos()`分别读取最新合成价差Tick和价差净持仓；`get_engine_type()`区分回测与实盘；`send_notification(msg)`（兼容`send_email`）推送邮箱/微信通知。完整方法签名见[价差策略模板API参考](../api_reference/spread_template.md)。
 
 ---

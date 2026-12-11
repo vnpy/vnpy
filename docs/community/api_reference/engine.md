@@ -42,7 +42,7 @@ class MainEngine:
     def __init__(self, event_engine: EventEngine | None = None) -> None: ...
 ```
 
-交易平台顶层核心主引擎，管理交易接口、功能子引擎与应用模块，并路由主动交易指令。
+交易平台主引擎，管理交易接口、功能子引擎与应用模块，并路由主动交易指令。
 
 ### 属性
 
@@ -70,7 +70,7 @@ def get_all_exchanges(self) -> list[Exchange]
 ```
 
 - `add_gateway`：实例化并注册交易接口并返回该实例（`gateway_name`为空字符串时使用`gateway_class.default_name`）。
-- `add_app`：注册应用模块并实例化返回其关联的`app.engine_class`业务子引擎。
+- `add_app`：注册应用模块，实例化并返回其对应的业务子引擎（`app.engine_class`）。
 
 ### 交易指令、通知与关闭方法
 

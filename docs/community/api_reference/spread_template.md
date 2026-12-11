@@ -28,8 +28,8 @@ class SpreadStrategyTemplate:
 | 属性名 | 类型 | 归属 | 说明 |
 | --- | --- | --- | --- |
 | `author` | `str` | 类属性 | 策略作者名称，默认`""` |
-| `parameters` | `list[str]` | 类属性 | 暴露给引擎与界面的参数名列表（仅支持`str`、`int`、`float`、`bool`类型字段） |
-| `variables` | `list[str]` | 类属性 | 实例化时自动在头部插入`"inited"`与`"trading"` |
+| `parameters` | `list[str]` | 类属性 | 用于界面显示和编辑的策略参数名列表（仅支持`str`、`int`、`float`、`bool`类型） |
+| `variables` | `list[str]` | 类属性 | 用于界面显示的状态变量名列表（仅支持`str`、`int`、`float`、`bool`类型） |
 | `strategy_engine` | `StrategyEngineProtocol` | 实例属性 | 绑定的价差策略实盘引擎或回测引擎 |
 | `strategy_name` | `str` | 实例属性 | 策略实例名称 |
 | `spread` | `SpreadData` | 实例属性 | 绑定的价差定义对象 |
@@ -227,4 +227,4 @@ class AlgoItem:
     status: Status
 ```
 
-- `SpreadData`构造参数`compile_formula`在实盘默认为`True`（编译表达式提升计算速度）；用于多进程回测参数优化时需设为`False`以支持序列化。
+- `SpreadData`构造参数`compile_formula`在实盘默认为`True`（编译表达式提升计算速度）；用于多进程回测参数优化时需设为`False`。

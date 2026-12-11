@@ -15,6 +15,8 @@
 | 委托与停止单 | 提供`on_order`/`on_trade`与本地停止单`stop=True` | 无`on_order`/`on_trade`与本地停止单；通过`get_pos`/`get_order`查询 |
 | 回测支持 | 支持K线与Tick回测 | 仅支持K线回测（`on_tick`仅实盘触发） |
 
+与CTA策略模块不同，多合约组合策略模块在接收K线推送时，是通过`on_bars`回调函数一次性接收该时间点上所有合约的K线数据，而不是通过`on_bar`函数一个个接收（否则无法判断当前时点的K线是否全部走完了）。同时，因为组合策略中需要对多合约同时下单交易，在回测时无法判断某一段K线内部每个合约委托成交的先后时间顺序，因此无法提供`on_order`和`on_trade`函数来获取委托成交推送，而只能在每次`on_bars`回调时通过`get_pos`和`get_order`来进行相关的状态查询。
+
 ---
 
 ## 策略逻辑概述
@@ -47,7 +49,9 @@
 
 ## 参数与状态变量
 
-策略中需要对外配置或展示的字段，通过类属性`parameters`与`variables`声明：
+虽然策略的参数和变量都从属于策略类，但策略参数是固定的（由交易员从外部指定），而策略变量则在交易的过程中随着策略的状态而变化，所以策略变量一开始只需要初始化为对应的基础类型（例如整数设为`0`，浮点数设为`0.0`，字符串设为`""`）。如果需要策略引擎在运行过程中将它们显示在图形界面上，并在数据刷新、停止策略时保存数值，就需要把参数和变量的名字以字符串形式分别添加到类属性`parameters`与`variables`列表中。
+
+本例的策略参数（`parameters`）如下：
 
 | 参数名 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -59,7 +63,12 @@
 | `trailing_percent` | `0.8` | 百分比移动止损幅度（`%`） |
 | `fixed_size` | `1` | 单个合约目标持仓手数 |
 
-状态变量（`variables`）声明了`rsi_buy`与`rsi_sell`；引擎在实例化时还会自动在`variables`头部插入`inited`、`trading`、`pos_data`与`target_data`，其中`pos_data`与`target_data`会在停机或成交同步时自动持久化。
+本例的状态变量（`variables`）如下：
+
+| 变量名 | 初始值 | 说明 |
+| --- | --- | --- |
+| `rsi_buy` | `0` | RSI做多阈值（`50 + rsi_entry`） |
+| `rsi_sell` | `0` | RSI做空阈值（`50 - rsi_entry`） |
 
 > **类型限制**：`parameters`和`variables`中声明的自定义字段仅支持`str`、`int`、`float`、`bool`四种基础类型。按合约索引的字典（如`self.ams`、`self.atr_data`）与`PortfolioBarGenerator`实例应在`__init__`中创建。
 
@@ -165,7 +174,7 @@ class TrendFollowingStrategy(StrategyTemplate):
         self.write_log("策略停止")
 ```
 
-- `load_bars(days, interval=Interval.MINUTE)`会按合约加载最近`days`天的历史K线，并将同一时间点所有合约的K线打包推送给`on_bars`。
+- `load_bars(days, interval=Interval.MINUTE)`会按合约加载最近`days`天的历史K线，并将同一时间点有数据的合约K线打包推送给`on_bars`。
 - `on_init`返回后`inited`置为`True`，`on_start`返回后`trading`置为`True`（请勿在`on_start`内下单），`on_stop`返回后`trading`置为`False`。
 
 ### 4. 行情接收、目标仓位与自动调仓
@@ -239,7 +248,7 @@ class TrendFollowingStrategy(StrategyTemplate):
         return price
 ```
 
-目标调仓机制的关键行为：
+多标的投资组合类策略在执行层面追求的是将策略组合的持仓调整到目标状态，而不去过多关注底层的委托交易细节。使用`set_target`与`rebalance_portfolio`进行目标仓位调仓时，有以下几个关键行为：
 
 1. 先统一更新K线、再计算指标：`on_bars`里分成两个`for`循环，是为了先让所有合约都推入当前K线；如果合并成一个循环，排在前面的合约尚未`am.inited`提前`return`时，后面的合约就会漏掉这根K线。
 2. 无需手动调用`cancel_all()`：`rebalance_portfolio(bars)`内部会先撤销全部活动委托，再逐个比对`get_target(vt_symbol)`与`get_pos(vt_symbol)`的差值，自动拆分先平旧仓再开反手仓所需的`cover`/`buy`或`sell`/`short`委托。
@@ -252,7 +261,7 @@ class TrendFollowingStrategy(StrategyTemplate):
 ## 其他常用参数与辅助方法
 
 - 手动发单：如果不使用`rebalance_portfolio`，可在`on_bars`中先调用`self.cancel_all()`，再按`self.get_pos(vt_symbol)`调用`buy`/`sell`/`short`/`cover(vt_symbol, price, volume, lock=False, net=False)`发送限价单。组合策略不支持停止单，开平语义与`lock`/`net`转换机制详见[委托流转与持仓管理](../concepts/order_and_position.md)。
-- 状态与合约查询：组合策略无`on_order`/`on_trade`回调，可通过`get_pos(vt_symbol)`、`get_order(vt_orderid)`、`get_all_active_orderids()`查询持仓和活动委托；通过`get_pricetick(vt_symbol)`、`get_size(vt_symbol)`、`get_engine_type()`查询合约规则与运行环境；通知使用`send_notification(msg)`（兼容`send_email`）。完整方法签名见[组合策略模板API参考](../api_reference/portfolio_template.md)。
+- 状态与合约查询：可通过`get_pos(vt_symbol)`、`get_order(vt_orderid)`、`get_all_active_orderids()`查询持仓和活动委托；通过`get_pricetick(vt_symbol)`、`get_size(vt_symbol)`、`get_engine_type()`查询合约规则与运行环境；通知使用`send_notification(msg)`（兼容`send_email`）。完整方法签名见[组合策略模板API参考](../api_reference/portfolio_template.md)。
 
 ---
 
