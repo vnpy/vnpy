@@ -84,7 +84,7 @@ class RpcClient:
 
                 rep: tuple[bool, object] = self._socket_req.recv_pyobj()
 
-            # Return response if successed; Trigger exception if failed
+            # Return response if succeeded; Trigger exception if failed
             if rep[0]:
                 return rep[1]
             else:

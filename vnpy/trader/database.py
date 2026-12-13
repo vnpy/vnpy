@@ -125,14 +125,14 @@ class BaseDatabase(ABC):
     @abstractmethod
     def get_bar_overview(self) -> list[BarOverview]:
         """
-        Return bar data avaible in database.
+        Return bar data available in database.
         """
         pass
 
     @abstractmethod
     def get_tick_overview(self) -> list[TickOverview]:
         """
-        Return tick data avaible in database.
+        Return tick data available in database.
         """
         pass
 
