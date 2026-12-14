@@ -3,7 +3,6 @@
 
 .. toctree::
    :maxdepth: 2
-   :caption: Elite版
 
    introduction.md
    veighna_station.md
