@@ -118,7 +118,7 @@ def run_recorder() -> None:
         参数:
             event: 包含日志信息的事件对象
         """
-        main_engine.write_log(event.data, source=recorder_engine.engine_name)
+        main_engine.write_log(event.data, "DATA_RECORDER")
 
     # 注册日志事件处理函数，当有新的日志推送时，会自动调用print_log函数
     event_engine.register(EVENT_RECORDER_LOG, print_log)
