@@ -3,7 +3,6 @@
 
 .. toctree::
    :maxdepth: 2
-   :caption: Elite版
 
    cta_strategy.md
    cta_backtester.md

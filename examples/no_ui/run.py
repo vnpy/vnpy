@@ -2,6 +2,7 @@
 Keep a CTA strategy process alive during futures trading hours.
 """
 
+import importlib
 import multiprocessing
 import sys
 from time import sleep
@@ -11,27 +12,25 @@ from vnpy.event import EventEngine
 from vnpy.trader.setting import SETTINGS
 from vnpy.trader.engine import MainEngine, LogEngine
 from vnpy.trader.logger import INFO, logger
+from vnpy.trader.utility import load_json
+import vnpy.trader.logger as vnpy_logger
 
 from vnpy_ctp import CtpGateway
 from vnpy_ctastrategy import CtaStrategyApp, CtaEngine
 from vnpy_ctastrategy.base import EVENT_CTA_LOG
 
 
+# 日志配置在导入logger模块时读取。覆盖 vt_setting.json 中的配置后，重新加载才会生效。
 SETTINGS["log.active"] = True
 SETTINGS["log.level"] = INFO
 SETTINGS["log.console"] = True
+SETTINGS["log.file"] = True
+importlib.reload(vnpy_logger)
 
 
-ctp_setting = {
-    "用户名": "",
-    "密码": "",
-    "经纪商代码": "",
-    "交易服务器": "",
-    "行情服务器": "",
-    "产品名称": "",
-    "授权编码": "",
-    "产品信息": ""
-}
+# connect_ctp.json 字段：用户名、密码、经纪商代码、交易服务器、行情服务器、
+# 产品名称、授权编码、产品信息。柜台环境填“实盘”或“测试”，省略时按实盘连接。
+ctp_setting: dict = load_json("connect_ctp.json")
 
 
 # Chinese futures market trading period (day/night)
@@ -63,8 +62,6 @@ def run_child() -> None:
     """
     Running in the child process.
     """
-    SETTINGS["log.file"] = True
-
     event_engine: EventEngine = EventEngine()
     main_engine: MainEngine = MainEngine(event_engine)
     main_engine.add_gateway(CtpGateway)
@@ -78,7 +75,7 @@ def run_child() -> None:
     main_engine.connect(ctp_setting, "CTP")
     logger.info("连接CTP接口")
 
-    sleep(10)
+    sleep(60)
 
     cta_engine.init_engine()
     logger.info("CTA策略初始化完成")

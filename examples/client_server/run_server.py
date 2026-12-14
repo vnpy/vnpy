@@ -9,6 +9,7 @@ from vnpy.trader.engine import MainEngine
 from vnpy.trader.ui import MainWindow, create_qapp
 from vnpy.trader.event import EVENT_LOG
 from vnpy.trader.object import LogData
+from vnpy.trader.utility import load_json
 from vnpy_ctp import CtpGateway
 from vnpy_rpcservice import RpcServiceApp
 from vnpy_rpcservice.rpc_service.engine import RpcEngine, EVENT_RPC_LOG
@@ -54,18 +55,11 @@ def main_terminal() -> None:
     main_engine.add_gateway(CtpGateway)
     rpc_engine: RpcEngine = main_engine.add_app(RpcServiceApp)
 
-    setting: dict[str, str] = {
-        "用户名": "",
-        "密码": "",
-        "经纪商代码": "9999",
-        "交易服务器": "180.168.146.187:10101",
-        "行情服务器": "180.168.146.187:10111",
-        "产品名称": "simnow_client_test",
-        "授权编码": "0000000000000000",
-        "产品信息": ""
-    }
+    # connect_ctp.json 字段：用户名、密码、经纪商代码、交易服务器、行情服务器、
+    # 产品名称、授权编码、产品信息。柜台环境填“实盘”或“测试”，省略时按实盘连接。
+    setting: dict = load_json("connect_ctp.json")
     main_engine.connect(setting, "CTP")
-    sleep(10)
+    sleep(60)
 
     rep_address: str = "tcp://127.0.0.1:2014"
     pub_address: str = "tcp://127.0.0.1:4102"

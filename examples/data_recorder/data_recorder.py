@@ -5,6 +5,7 @@
 """
 
 # 加载Python标准库
+import importlib
 from logging import INFO
 from time import sleep
 
@@ -15,6 +16,8 @@ from vnpy.trader.engine import MainEngine
 from vnpy.trader.object import ContractData
 from vnpy.trader.constant import Exchange, Product
 from vnpy.trader.event import EVENT_CONTRACT
+from vnpy.trader.utility import load_json
+import vnpy.trader.logger as vnpy_logger
 
 # 加载VeighNa插件模块
 from vnpy_ctp import CtpGateway
@@ -24,22 +27,17 @@ from vnpy_datarecorder.engine import EVENT_RECORDER_LOG
 
 # 开启日志记录功能
 # 日志对于排查问题和监控系统运行状态非常重要
+# 日志配置在导入logger模块时读取。覆盖 vt_setting.json 中的配置后，重新加载才会生效。
 SETTINGS["log.active"] = True       # 激活日志功能
 SETTINGS["log.level"] = INFO        # 设置日志级别为INFO，输出详细信息
 SETTINGS["log.console"] = True      # 在控制台显示日志，方便实时查看
+importlib.reload(vnpy_logger)
 
 
-# CTP接口登录信息
-# 以下使用的是SimNow模拟账户信息，初学者可以在SimNow官网申请
-ctp_setting: dict[str, str] = {
-    "用户名": "888888",                       # SimNow账户名
-    "密码": "123456",                         # SimNow密码
-    "经纪商代码": "9999",                     # SimNow经纪商代码固定为9999
-    "交易服务器": "180.168.146.187:10201",    # SimNow交易服务器地址和端口
-    "行情服务器": "180.168.146.187:10211",    # SimNow行情服务器地址和端口
-    "产品名称": "simnow_client_test",         # 产品名称，用于区分不同的客户端
-    "授权编码": "0000000000000000"            # 授权编码，SimNow模拟账户使用默认值即可
-}
+# 从 .vntrader/connect_ctp.json 读取 CTP 连接配置。
+# 字段：用户名、密码、经纪商代码、交易服务器、行情服务器、产品名称、授权编码、产品信息。
+# 柜台环境填“实盘”或“测试”，省略时按实盘连接。
+ctp_setting: dict = load_json("connect_ctp.json")
 
 
 # 要录制数据的交易所列表
@@ -128,8 +126,8 @@ def run_recorder() -> None:
     # 连接CTP接口并登录，第一个参数是接口设置，第二个参数是接口名称
     main_engine.connect(ctp_setting, CtpGateway.default_name)
 
-    # 等待30秒，CTP接口连接后需要一段时间来完成初始化
-    sleep(30)
+    # 等待60秒，CTP接口连接后需要一段时间来完成合约信息查询
+    sleep(60)
 
     # 提示用户程序已经开始运行，用户可以根据需要随时退出
     input(">>>>>> 高频行情数据录制已启动，正在记录数据。按回车键退出程序 <<<<<<")
