@@ -84,24 +84,20 @@ def process_cs_norm(
 
 
 def process_replace_inf(df: pl.DataFrame) -> pl.DataFrame:
-    """Replace infinite values with per-symbol means"""
-    _df: pl.DataFrame = df.fill_nan(None)
-
+    """Replace infinite values with cross-sectional means of the same datetime"""
     name: str
     for name in df.columns[2:]:
-        mean_values: pl.DataFrame = (
-            _df.filter(~pl.col(name).is_infinite()).group_by("vt_symbol").agg(
-                [pl.col(name).mean().alias("mean")]
-            )
+        # Only finite values of the same datetime, so no later data is used
+        finite_mean: pl.Expr = (
+            pl.col(name).filter(pl.col(name).is_finite()).mean().over("datetime")
         )
 
-        df_with_mean: pl.DataFrame = df.join(mean_values, on="vt_symbol", how="left")
-        df = df_with_mean.with_columns(
+        df = df.with_columns(
             pl.when(pl.col(name).is_infinite())
-            .then(pl.col("mean"))
+            .then(finite_mean)
             .otherwise(pl.col(name))
             .alias(name)
-        ).drop("mean")
+        )
 
     return df
 
@@ -200,7 +196,7 @@ def process_cs_rank_norm(df: pl.DataFrame, names: list[str]) -> pl.DataFrame:
     _df: pl.DataFrame = df.fill_nan(None)
 
     _df = _df.with_columns([
-        ((pl.col(col).rank("average").over("datetime") / pl.col("datetime").count().over("datetime")) - 0.5) * 3.46
+        ((pl.col(col).rank("average").over("datetime") / pl.col(col).count().over("datetime")) - 0.5) * 3.46
         for col in names
     ])
 
