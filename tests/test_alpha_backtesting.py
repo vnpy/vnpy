@@ -1,12 +1,15 @@
-from datetime import datetime
+import math
+from datetime import date, datetime
 from typing import cast
 
+import plotly.graph_objects as go
 import polars as pl
+import pytest
 
 from vnpy.alpha.lab import AlphaLab
 from vnpy.alpha.strategy.backtesting import BacktestingEngine
 from vnpy.alpha.strategy.template import AlphaStrategy
-from vnpy.trader.constant import Direction, Exchange, Offset
+from vnpy.trader.constant import Direction, Exchange, Interval, Offset
 from vnpy.trader.object import BarData, OrderData, TradeData
 from vnpy.trader.utility import extract_vt_symbol, round_to
 
@@ -230,3 +233,171 @@ def test_missing_bar_is_filled_for_cross_but_hidden_from_on_bars() -> None:
     assert len(trades) == 1
     assert trades[0].datetime == second_dt
     assert trades[0].price == 100
+
+
+class StubBenchmarkLab:
+    def __init__(self, benchmark_bars: list[BarData]) -> None:
+        self.benchmark_bars: list[BarData] = benchmark_bars
+
+    def load_bar_data(
+        self,
+        vt_symbol: str,
+        interval: Interval,
+        start: datetime,
+        end: datetime,
+    ) -> list[BarData]:
+        return self.benchmark_bars
+
+
+def capture_performance_traces(
+    engine: BacktestingEngine,
+    benchmark_symbol: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> dict[str, list[float | None]]:
+    captured: list[go.Figure] = []
+
+    def fake_show(fig: go.Figure, *args: object, **kwargs: object) -> None:
+        captured.append(fig)
+
+    monkeypatch.setattr(go.Figure, "show", fake_show)
+    engine.show_performance(benchmark_symbol)
+    assert len(captured) == 1
+    return {
+        trace.name: [
+            None if isinstance(v, float) and math.isnan(v) else v for v in trace.y
+        ]
+        for trace in captured[0].data
+    }
+
+
+def test_show_performance_does_not_double_count_commission(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dates: list[date] = [
+        date(2024, 1, 2),
+        date(2024, 1, 3),
+        date(2024, 1, 4),
+        date(2024, 1, 5),
+    ]
+    benchmark_symbol: str = "000300.SSE"
+    benchmark_closes: list[float] = [100.0, 105.0, 105.0, 110.25]
+    benchmark_bars: list[BarData] = [
+        make_bar(
+            benchmark_symbol,
+            datetime(d.year, d.month, d.day),
+            close_price,
+            close_price,
+            close_price,
+            close_price,
+        )
+        for d, close_price in zip(dates, benchmark_closes, strict=True)
+    ]
+
+    engine: BacktestingEngine = BacktestingEngine(
+        cast(AlphaLab, StubBenchmarkLab(benchmark_bars))
+    )
+    engine.capital = 100.0
+    engine.annual_days = 240
+    engine.interval = Interval.DAILY
+    engine.start = datetime(2024, 1, 2)
+    engine.end = datetime(2024, 1, 5)
+    # Day 1: total_pnl=+10.0, commission=2.0 -> net_pnl=+8.0 (balance=108.0)
+    # Day 2: total_pnl=-5.4,  commission=2.16 -> net_pnl=-7.56 (balance=100.44)
+    # Day 3: total_pnl=+10.044, commission=1.0044 -> net_pnl=+9.0396 (balance=109.4796)
+    engine.daily_df = pl.DataFrame(
+        {
+            "date": dates,
+            "trade_count": [0, 1, 1, 1],
+            "turnover": [0.0, 100.0, 108.0, 100.44],
+            "commission": [0.0, 2.0, 2.16, 1.0044],
+            "trading_pnl": [0.0, 10.0, -5.4, 10.044],
+            "holding_pnl": [0.0, 0.0, 0.0, 0.0],
+            "total_pnl": [0.0, 10.0, -5.4, 10.044],
+            "net_pnl": [0.0, 8.0, -7.56, 9.0396],
+        }
+    )
+    engine.calculate_statistics()
+
+    traces: dict[str, list[float | None]] = capture_performance_traces(
+        engine, benchmark_symbol, monkeypatch
+    )
+
+    assert traces["Strategy"][0] is None
+    assert traces["Strategy"][1:] == pytest.approx([0.10, 0.05, 0.15])
+
+    assert traces["Strategy with Cost"][0] is None
+    assert traces["Strategy with Cost"][1:] == pytest.approx([0.08, 0.01, 0.10])
+
+    assert traces["Alpha"][0] is None
+    assert traces["Alpha"][1:] == pytest.approx([0.05, 0.00, 0.05])
+
+    assert traces["Alpha with Cost"][0] is None
+    assert traces["Alpha with Cost"][1:] == pytest.approx([0.03, -0.04, 0.00])
+
+    assert traces["Alpha Drawdown"][0] is None
+    assert traces["Alpha Drawdown"][1:] == pytest.approx([0.00, -0.05, 0.00])
+
+    assert traces["Alpha Drawdown with Cost"][0] is None
+    assert traces["Alpha Drawdown with Cost"][1:] == pytest.approx([0.00, -0.07, -0.03])
+
+
+def test_show_performance_end_to_end_reconciles_balance_net_return(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    vt_symbol: str = "rb2410.SHFE"
+    benchmark_symbol: str = "000300.SSE"
+    dts: list[datetime] = [
+        datetime(2024, 1, 2),
+        datetime(2024, 1, 3),
+        datetime(2024, 1, 4),
+    ]
+    benchmark_bars: list[BarData] = [
+        make_bar(benchmark_symbol, dt, 100, 100, 100, 100) for dt in dts
+    ]
+
+    engine: BacktestingEngine = new_engine([vt_symbol], capital=100_000)
+    engine.lab = cast(AlphaLab, StubBenchmarkLab(benchmark_bars))
+    engine.interval = Interval.DAILY
+    engine.annual_days = 240
+    engine.start = dts[0]
+    engine.end = dts[-1]
+    engine.long_rates[vt_symbol] = 0.01
+    engine.sizes[vt_symbol] = 10
+
+    add_history(
+        engine,
+        [
+            make_bar(vt_symbol, dts[0], 100, 101, 99, 100),
+            make_bar(vt_symbol, dts[1], 100, 111, 99, 110),
+            make_bar(vt_symbol, dts[2], 110, 111, 104, 105),
+        ],
+    )
+    run_recording(engine, target_volume=10, price_add=0)
+    engine.calculate_result()
+    engine.calculate_statistics()
+
+    traces: dict[str, list[float | None]] = capture_performance_traces(
+        engine, benchmark_symbol, monkeypatch
+    )
+
+    net_balance_cum_return: list[float | None] = (
+        engine.daily_df["balance"].pct_change().cum_sum().to_list()
+    )
+    expected_cost: list[float | None] = (
+        (engine.daily_df["commission"] / engine.daily_df["balance"].shift(1))
+        .cum_sum()
+        .to_list()
+    )
+
+    # Strategy with Cost must equal cumulative net return derived from balance (single fee deduction).
+    assert traces["Strategy with Cost"][0] is None
+    assert traces["Strategy with Cost"][1:] == pytest.approx(net_balance_cum_return[1:])
+
+    # Strategy (gross) minus Strategy with Cost (net) must equal cumulative cost.
+    gross_minus_net: list[float] = [
+        cast(float, g) - cast(float, n)
+        for g, n in zip(
+            traces["Strategy"][1:], traces["Strategy with Cost"][1:], strict=True
+        )
+    ]
+    assert gross_minus_net == pytest.approx(expected_cost[1:])
