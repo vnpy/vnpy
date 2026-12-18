@@ -8,3 +8,4 @@
    data_pipeline.md
    order_and_position.md
    backtest_and_livetrading.md
+   alpha.md
