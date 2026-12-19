@@ -17,3 +17,4 @@ API参考
    cta_template.md
    portfolio_template.md
    spread_template.md
+   alpha.md

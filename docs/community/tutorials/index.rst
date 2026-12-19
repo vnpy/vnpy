@@ -8,3 +8,4 @@
    portfolio_strategy.md
    spread_trading.md
    script_trader.md
+   alpha.md
