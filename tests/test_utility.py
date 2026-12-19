@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from vnpy.trader.constant import Exchange
+from vnpy.trader.constant import Exchange, Interval
 from vnpy.trader.object import BarData, TickData
 from vnpy.trader.utility import (
     BarGenerator,
@@ -516,3 +516,27 @@ def test_load_json_writes_empty_object_when_file_is_missing() -> None:
 def test_extract_vt_symbol_rejects_unknown_exchange() -> None:
     with pytest.raises(ValueError):
         extract_vt_symbol("SYM.BAD")
+
+
+@pytest.mark.parametrize("day, hour", [(2, 10), (3, 9)])
+def test_hour_window_separates_sparse_bars(day: int, hour: int) -> None:
+    finished: list[BarData] = []
+    generator = BarGenerator(
+        lambda bar: None, window=1, on_window_bar=finished.append, interval=Interval.HOUR
+    )
+    for dt, volume in [(datetime(2024, 1, 2, 9, 58), 2), (datetime(2024, 1, day, hour, 59), 3)]:
+        generator.update_bar(
+            BarData(
+                gateway_name="FAKE",
+                symbol="rb2410",
+                exchange=Exchange.SHFE,
+                datetime=dt,
+                volume=volume,
+            )
+        )
+
+    assert [(bar.datetime, bar.volume) for bar in finished] == [
+        (datetime(2024, 1, 2, 9), 2),
+        (datetime(2024, 1, day, hour), 3),
+    ]
+    assert generator.hour_bar is None
