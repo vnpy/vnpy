@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import polars as pl
 
-from vnpy.alpha.dataset.cs_function import cs_rank
+from vnpy.alpha.dataset.cs_function import cs_rank, cs_scale
 from vnpy.alpha.dataset.utility import DataProxy
 
 
@@ -47,3 +47,26 @@ def test_cs_rank_matches_worldquant() -> None:
     assert_cs_rank([10.0, None, 7.0, None, 1.0])
     assert_cs_rank([10.0, np.nan, 7.0, np.nan, 1.0])
     assert_cs_rank([42.0])
+
+
+def test_cs_scale_excludes_missing_values_by_datetime() -> None:
+    """A missing signal must not invalidate other symbols in its cross section."""
+    first = make_cross_section_df([3.0, np.nan, None, -1.0])
+    second = make_cross_section_df([-2.0, 2.0, 0.0, None]).with_columns(
+        pl.lit(datetime(2025, 1, 2)).alias("datetime")
+    )
+    df = pl.concat([first, second]).sort(["vt_symbol", "datetime"])
+
+    actual = cs_scale(make_proxy(df)).df
+
+    assert actual["datetime"].equals(df["datetime"])
+    assert actual["vt_symbol"].equals(df["vt_symbol"])
+    assert actual["data"].to_list() == [0.75, -0.5, None, 0.5, None, 0.0, -0.25, None]
+
+
+def test_cs_scale_keeps_missing_values_when_the_sum_is_zero() -> None:
+    """Zero signals remain zero without imputing a missing signal."""
+    df = make_cross_section_df([0.0, None, 0.0])
+    actual = cs_scale(make_proxy(df)).df
+
+    assert actual["data"].to_list() == [0.0, None, 0.0]
