@@ -147,6 +147,8 @@ def show_signal_performance(self, signal: pl.DataFrame) -> None
 - `prepare_data`：多进程计算所有因子与标签表达式，按`filters`筛选成分股区间后生成`raw_df`。
 - `show_feature_performance` / `show_signal_performance`：分别对数据集中的单个特征（按`name`指定）或外部传入的预测信号（`signal`）计算绩效指标并绘制交互式图表，展示分组收益、Rank IC、分位换手率与稳定性等指标。
 
+> 注意：`add_feature`与`set_label`支持的字符串因子表达式仅面向本地受信用户自行编写与执行，不应直接执行来自Web请求、开放API、远程配置或其他不可信来源的未校验表达式；如需接收外部输入，应由业务系统先做白名单限制、表达式校验、人工审核或隔离执行。
+
 ### 内置数据集类
 
 ```python

@@ -99,13 +99,9 @@ VeighNa适用的Windows系统包括：
 
 ![](https://vnpy-doc.oss-cn-shanghai.aliyuncs.com/pycharm/19.png)
 
-<span id="jump">
-
 与此同时，VeighNa Trader的主窗口也会自动弹出显示：
 
 ![](https://vnpy-doc.oss-cn-shanghai.aliyuncs.com/pycharm/20.png) 
-
-</span>
 
 回到PyCharm，可以看到项目界面右上角已经有run脚本的运行记录了，后续直接点击三角形运行按钮也可运行脚本，如下图所示：
 

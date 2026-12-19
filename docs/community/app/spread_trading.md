@@ -26,8 +26,6 @@ main_engine.add_app(SpreadTradingApp)
 
 ## 启动模块
 
-<span id="jump">
-
 对于用户自行开发的策略，需要放到VeighNa Trader运行时目录下的**strategies**目录中，才能被识别加载。具体的运行时目录路径，可以在VeighNa Trader主界面顶部的标题栏查看。
 
 对于在Windows上默认安装的用户来说，放置策略的strategies目录路径通常为：
@@ -37,8 +35,6 @@ main_engine.add_app(SpreadTradingApp)
 ```
 
 其中Administrator为当前登录Windows的系统用户名。
-
-</span>
 
 在启动模块之前，请先连接交易接口（连接方法详见基本使用篇的连接接口部分）。看到VeighNa Trader主界面【日志】栏输出“合约信息查询成功”之后再启动模块（**如果在合约信息查询成功之前打开模块，可能会导致价差的价格跳动取值为零，进而在委托成交之后引发底层报错**），如下图所示：
 

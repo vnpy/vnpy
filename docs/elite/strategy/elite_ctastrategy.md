@@ -7,7 +7,7 @@ CtaStrategy是用于**CTA自动交易**的功能模块，用户可以通过其UI
 
 CtaStrategy模块充分利用了多核CPU，支持多进程CTA策略交易。并提供了专业CTA策略模板EliteCtaTemplate，以实现更加强大的CTA策略开发。
 
-针对回测和实盘不一致的问题，EliteCtaTemplate内置了一套[基于策略的理论目标维护策略运行](#jump1)的方案。另外，EliteCtaTemplate还提供了对非交易时段垃圾数据的过滤配置支持（具体可参考过滤配置篇）。
+针对回测和实盘不一致的问题，EliteCtaTemplate内置了一套[基于策略的理论目标维护策略运行](#主动函数)的方案。另外，EliteCtaTemplate还提供了对非交易时段垃圾数据的过滤配置支持（具体可参考过滤配置篇）。
 
 
 ## 启动模块
@@ -31,20 +31,15 @@ CtaStrategy模块需要启动之前通过【策略应用】标签页加载。
 
 ## 策略文件目录
 
-<span id="jump">
-
 对于用户自行开发的策略，需要放到VeighNa Elite Trader运行时目录下的**strategies**目录中，才能被识别加载。具体的运行时目录路径，可以在VeighNa Elite Trader主界面顶部的标题栏查看。
 
 对于在Windows上默认安装的用户来说，放置策略的strategies目录路径通常为：
 
-```
+```text
 C:\Users\Administrator\strategies
 ```
 
 其中Administrator为当前登录Windows的系统用户名。
-
-</span>
-
 
 ## 创建策略实例
 
@@ -350,7 +345,7 @@ CTA策略模块提供了多账户批量下单交易支持。
 
 CTA策略模板提供了信号生成和委托管理功能，用户可以基于模板自行开发CTA策略。
 
-用户自行开发的策略可以放在用户运行文件夹下的[strategies](#jump)文件夹内。
+用户自行开发的策略可以放在用户运行文件夹下的[strategies](#策略文件目录)文件夹内。
 
 请注意：
    - 策略文件命名采用下划线模式，如rumi_strategy.py，而策略类命名采用驼峰式，如RumiStrategy；
@@ -500,7 +495,7 @@ EliteCtaTemplate中以on开头的函数称为回调函数，在编写策略的�
 
 * 出参：无
 
-一旦策略的[历史数据管理器HistoryManager](#jump2)初始化完成之后，当策略收到最新的K线数据时，on_history函数就会被调用。
+一旦策略的[历史数据管理器HistoryManager](#历史数据管理器)初始化完成之后，当策略收到最新的K线数据时，on_history函数就会被调用。
 
 示例策略类RumiStrategy是通过30分钟K线数据回报来生成CTA信号的。一共有三部分，如下方代码所示：
 
@@ -601,8 +596,6 @@ EliteCtaTemplate中以on开头的函数称为回调函数，在编写策略的�
 
 ### 主动函数
 
-<span id="jump1">
-
 EliteCtaTemplate内置了一套缓存策略理论成交记录的方案。在主动函数中，除了execute_trading函数中计算仓差时是基于策略目标和策略仓位差别来计算之外，其他部分都是由策略的理论目标来控制的。
 
 **set_target**
@@ -700,8 +693,6 @@ get_account_pos函数用于获取该策略（合约代码、交易接口）对�
 * 出参：size: AccountData / None
 
 在策略中调用get_account函数，可以获取交易合约的账户资金。
-
-</span>
 
 ### 功能函数
 
@@ -1038,8 +1029,6 @@ execute_trading被调用之后，在函数内部会先撤销策略所有活动�
 
 ## 历史数据管理器
 
-<span id="jump2">
-
 HistoryManager是CTA策略模块自带的定长的历史数据管理器。所有基于EliteCtaTemplate开发的策略，都可通过on_history函数推送HistoryManager的实例hm获取K线数据进而进行指标计算和委托。
 
 每个策略实例的HistoryManager都取决于策略类里定义的bar_window、bar_interval和bar_buffer三个参数。bar_window和bar_interval决定了HistoryManager内储存K线的时间频率，bar_buffer决定了HistoryManager容器的长度（HistoryManager内缓存的K线数不低于bar_buffer根时才算初始化成功）。
@@ -1077,5 +1066,3 @@ HistoryManager里对合成K线的datetime、open、high、low、close、volume�
 * 出参：df: pd.DataFrame
 
 如果想把on_history推送的hm实例缓存的合成K线的信息转换成DataFrame，可以调用HistoryManager的to_dataframe函数（hm.to_dataframe()）进行转换。转换之后可以得到一个长度为策略类设置的bar_buffer、以K线开始时间作为索引，open、high、low、close、volume、turnover和open_interest作为列名的DataFrame。
-
-</span>

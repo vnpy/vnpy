@@ -209,7 +209,7 @@ class MyCustomRule(RuleTemplate):
 
 对于在Windows上默认安装的用户来说，放置规则的rules目录路径通常为：
 
-```
+```text
 C:\Users\Administrator\rules
 ```
 

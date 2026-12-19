@@ -36,7 +36,7 @@
 - 环境依赖：Python 3.13，已安装`vnpy`与`vnpy_spreadtrading`。
 - 先定义价差对象：价差策略绑定的是价差名称（`SpreadData`）而非单一合约。实盘运行前需先在[SpreadTrading模块](../app/spread_trading.md)中配置各条腿合约、价格公式、交易乘数与主动腿；脚本回测前则需在回测脚本中构造`SpreadData`（见[价差策略回测与优化](../howto/spread_backtest.md)）。
 - 策略文件位置与命名：
-  - 自定义策略文件放置在VeighNa运行目录下的[strategies](../app/spread_trading.md#jump)文件夹中，即可被图形界面自动扫描加载。
+  - 自定义策略文件放置在VeighNa运行目录下的[strategies](../app/spread_trading.md#启动模块)文件夹中，即可被图形界面自动扫描加载。
   - 文件名采用下划线风格（如`statistical_arbitrage_strategy.py`），类名采用驼峰风格（如`StatisticalArbitrageStrategy`）。
   - 自建策略的类名不要与内置示例策略重名，否则图形界面只会显示其中一个。
 

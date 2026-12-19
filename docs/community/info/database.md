@@ -90,7 +90,7 @@ PostgreSQL配置示例如下所示：
 
 请注意，VeighNa不会主动为关系型数据库创建数据库，所以请确保所填写的database.database字段对应的数据库已经创建好了。若未创建数据库，请手动连接数据库并运行该命令：
 ```sql
-    create database <填写的database.database>;
+create database vnpy;  -- 将 vnpy 替换为配置中填写的 database.database
 ```
 
 
@@ -243,13 +243,13 @@ TDengine配置示例如下所示：
 - user用户名为root
 - password密码则是之前设置的1001。
 
-```json
-        database.name: mysql
-        database.database: vnpy
-        database.host: localhost
-        database.port: 3306
-        database.user: root
-        database.password: 1001
+```yaml
+database.name: mysql
+database.database: vnpy
+database.host: localhost
+database.port: 3306
+database.user: root
+database.password: 1001
 ```
 
 填写完毕后如下图所示：

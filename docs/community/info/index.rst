@@ -11,5 +11,6 @@
    database.md
    datafeed.md
    pycharm.md
+   vscode.md
    contribution.md
    i18n.md

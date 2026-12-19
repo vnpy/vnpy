@@ -41,7 +41,7 @@
 
 - 环境依赖：Python 3.13，已安装`vnpy`与`vnpy_portfoliostrategy`。
 - 策略文件位置与命名：
-  - 自定义策略文件放置在VeighNa运行目录下的[strategies](../app/portfolio_strategy.md#jump)文件夹中，即可被图形界面自动扫描加载。
+  - 自定义策略文件放置在VeighNa运行目录下的[strategies](../app/portfolio_strategy.md#启动模块)文件夹中，即可被图形界面自动扫描加载。
   - 文件名采用下划线风格（如`trend_following_strategy.py`），类名采用驼峰风格（如`TrendFollowingStrategy`）。
   - 自建策略的类名不要与内置示例策略重名，否则图形界面只会显示其中一个。
 

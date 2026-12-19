@@ -51,7 +51,7 @@
 
  - 如果需要连接GT接口，第一次连接需要使用管理员身份启动程序
 
- - 如果需要使用多账户功能，可参考[多账户支持](#jump)部分的介绍
+ - 如果需要使用多账户功能，可参考[多账户支持](#多账户支持)部分的介绍
 
 ### 加载应用
 
@@ -205,7 +205,7 @@ VeighNa Elite提供了开箱即用的量化交易应用模块，在启动VeighNa
 - 文件输出：该参数用于控制是否要将日志输出到文件中，建议设置为True，否则无法记录生成的日志。
 
 VeighNa Elite Trader的日志文件，默认位于运行时目录的.vntrader\log目录下，完整路径为：
-```
+```text
 C:\users\administrator\.vntrader\log
 ```
 
@@ -234,8 +234,6 @@ C:\users\administrator\.vntrader\log
 
 
 ## 多账户支持
-
-<span id="jump">
 
 ### 加载
 
@@ -293,5 +291,3 @@ VeighNa Elite Trader提供了多账户批量下单交易支持（手动）。
 
 **请注意**：
  - 目前支持同时登录最多登录5个交易账户
-
-</span>
