@@ -1,8 +1,11 @@
 import math
 from datetime import datetime
+from unittest.mock import patch
 
 import polars as pl
+import pytest
 
+from vnpy.alpha.dataset import ts_function
 from vnpy.alpha.dataset.utility import calculate_by_expression
 
 
@@ -86,6 +89,29 @@ def test_argmax_and_argmin_skip_nan_like_polars() -> None:
         [None, None, 1.0, 1.0, 3.0, 2.0, 1.0, 1.0, 3.0, 2.0,
          None, None, None, None, 1.0, 3.0, 2.0, 1.0, 1.0, 3.0],
     )
+
+
+@pytest.mark.parametrize("limit", [2, 6])
+def test_arg_extremes_limit_block_size_without_splitting_windows(limit: int) -> None:
+    frame: pl.DataFrame = pl.DataFrame({
+        "datetime": list(range(9)),
+        "vt_symbol": ["A"] * 9,
+        "close": [None, 1.0, 1.0, math.nan, -math.inf, -math.inf, 4.0, 5.0, 2.0],
+    })
+
+    # A block must fit at least one window, even when the limit is smaller.
+    with (
+        patch.object(ts_function, "_ARG_EXTREME_BLOCK_ELEMENTS", limit),
+        patch.object(
+            ts_function, "_reduce_arg_extreme_block", wraps=ts_function._reduce_arg_extreme_block
+        ) as block,
+    ):
+        maxima: pl.DataFrame = calculate_by_expression(frame, "ts_argmax(close, 3)")
+        minima: pl.DataFrame = calculate_by_expression(frame, "ts_argmin(close, 3)")
+
+    assert max(call.args[0].size for call in block.call_args_list) <= max(limit, 3)
+    assert_values(data_values(maxima), [None, None, None, 1, 1, 2, 3, 3, 2])
+    assert_values(data_values(minima), [None, None, None, 1, 3, 2, 1, 1, 3])
 
 
 def test_decay_linear_weights_latest_value_most() -> None:

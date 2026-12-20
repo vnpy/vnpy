@@ -11,6 +11,10 @@ import numpy as np
 from .utility import DataProxy
 
 
+# Limit each temporary Float64 window matrix to 512 KiB, or one full window.
+_ARG_EXTREME_BLOCK_ELEMENTS: int = 65_536
+
+
 def ts_delay(feature: DataProxy, window: int) -> DataProxy:
     """Get the value from a fixed time in the past"""
     df: pl.DataFrame = feature.df.select(
@@ -602,12 +606,30 @@ def _reduce_arg_extreme_axis(
     arg_func: Callable[..., np.ndarray],
 ) -> np.ndarray:
     """1-based position of the first extreme value in each window."""
-    if not np.issubdtype(windows.dtype, np.floating):
+    if windows.size <= _ARG_EXTREME_BLOCK_ELEMENTS:
+        return _reduce_arg_extreme_block(windows, nan_fill, arg_func)
+
+    # Slice the view by output row so each block retains complete windows.
+    rows: int = max(1, _ARG_EXTREME_BLOCK_ELEMENTS // windows.shape[1])
+    result: np.ndarray = np.empty(len(windows), dtype=np.float64)
+    for start in range(0, len(windows), rows):
+        block: np.ndarray = windows[start:start + rows]
+        result[start:start + rows] = _reduce_arg_extreme_block(block, nan_fill, arg_func)
+    return result
+
+
+def _reduce_arg_extreme_block(
+    windows: np.ndarray,
+    nan_fill: float,
+    arg_func: Callable[..., np.ndarray],
+) -> np.ndarray:
+    """Reduce a block of complete windows using Polars tie and NaN rules."""
+    nan_windows: np.ndarray | None = np.isnan(windows) if np.issubdtype(windows.dtype, np.floating) else None
+    if nan_windows is None or not nan_windows.any():
         positions: np.ndarray = arg_func(windows, axis=-1)
         return np.asarray(positions + 1, dtype=np.float64)
 
     # Polars skips NaN, so fill NaN with a value that can tie the winner but never beat it
-    nan_windows: np.ndarray = np.isnan(windows)
     filled: np.ndarray = np.where(nan_windows, nan_fill, windows)
     positions = arg_func(filled, axis=-1)
 
