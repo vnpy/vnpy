@@ -7,7 +7,7 @@ from collections.abc import Callable
 from queue import Empty, Queue
 from threading import Thread
 from time import sleep
-from typing import Any, TypeAlias
+from typing import Any
 
 
 EVENT_TIMER: str = "eTimer"
@@ -29,7 +29,7 @@ class Event:
 
 
 # Defines handler function to be used in event engine.
-HandlerType: TypeAlias = Callable[[Event], None]
+type HandlerType = Callable[[Event], None]
 
 
 class EventEngine:

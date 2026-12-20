@@ -2,7 +2,7 @@
 
 ## 检查Python
 
-检查本地Python版本，推荐使用3.13及以上版本，可在命令行运行python命令查看。
+VeighNa要求Python 3.13或更高版本。可运行`python3 --version`检查本地版本。
 
 
 ## 安装VeighNa

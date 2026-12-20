@@ -13,7 +13,7 @@
 
 目前Mac系统上还没有类似VeighNa Studio的开箱即用发行版，需要手动完成安装流程：
 
-1. 前往Python官网下载安装包（推荐使用3.13及以上版本，或者使用brew安装），安装完成后在终端（Terminal）中运行命令：
+1. 从Python官网或通过brew安装Python，最低版本为Python 3.13。在终端（Terminal）中检查版本。
 
 ```python3
 python3

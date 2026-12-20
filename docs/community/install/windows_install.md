@@ -76,7 +76,7 @@ examples.run()
 
 ### 准备Python环境
 
-首先请在电脑上准备好64位Python环境（**注意必须是64位版本**，推荐使用Python 3.13及以上），推荐使用Python官网的发行版，也可以使用Anaconda、Miniconda、Canopy等发行版。
+首先请在电脑上准备好64位Python环境（最低版本为Python 3.13），推荐使用Python官网的发行版，也可以使用Anaconda、Miniconda、Canopy等发行版。
 
 这里我们以Python官网的发行版为例，首先在[Python官网](https://www.python.org/downloads/windows/)下载安装文件，选择【Windows installer (64-bit)】，如下图所示：
 
