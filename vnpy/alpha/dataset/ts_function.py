@@ -314,7 +314,18 @@ def ts_delta(feature: DataProxy, window: int) -> DataProxy:
 
 def ts_cov(feature1: DataProxy, feature2: DataProxy, window: int) -> DataProxy:
     """Calculate covariance between two features over a rolling window"""
-    return ts_corr(feature1, feature2, window) * ts_std(feature1, window) * ts_std(feature2, window)
+    # Match ts_std (ddof=0), using only paired observations even for constant series.
+    df_merged: pl.DataFrame = feature1.df.join(
+        feature2.df, on=["datetime", "vt_symbol"], maintain_order="left"
+    )
+    df: pl.DataFrame = df_merged.select(
+        pl.col("datetime"),
+        pl.col("vt_symbol"),
+        pl.rolling_cov(
+            "data", "data_right", window_size=window, min_samples=min(2, window), ddof=0
+        ).over("vt_symbol").alias("data")
+    )
+    return DataProxy(df)
 
 
 def ts_decay_linear(feature: DataProxy, window: int) -> DataProxy:
