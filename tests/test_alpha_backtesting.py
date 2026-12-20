@@ -1,4 +1,5 @@
 import math
+import statistics as statistics_module
 from datetime import date, datetime
 from typing import cast
 
@@ -235,9 +236,14 @@ def test_missing_bar_is_filled_for_cross_but_hidden_from_on_bars() -> None:
     assert trades[0].price == 100
 
 
-def statistics_for(net_pnls: list[float], capital: float = 1_000_000) -> dict:
+def statistics_for(
+    net_pnls: list[float],
+    capital: float = 1_000_000,
+    risk_free: float = 0,
+) -> dict:
     engine: BacktestingEngine = new_engine(["rb2410.SHFE"], capital)
     engine.annual_days = 240
+    engine.risk_free = risk_free
     count: int = len(net_pnls)
     engine.daily_df = pl.DataFrame({
         "date": [date(2024, 1, 2 + i) for i in range(count)],
@@ -272,6 +278,16 @@ def test_backtest_without_drawdown_has_statistics() -> None:
     assert round(statistics["daily_return"], 6) == round(
         (0.01 + 20_000 / 1_010_000 + 5_000 / 1_030_000) / 3 * 100, 6
     )
+
+
+def test_sharpe_ratio_uses_daily_risk_free_rate() -> None:
+    net_pnls: list[float] = [10_000, -5_000, 20_000]
+    statistics: dict = statistics_for(net_pnls, risk_free=2.4)
+
+    returns: list[float] = [10_000 / 1_000_000 * 100, -5_000 / 1_010_000 * 100, 20_000 / 1_005_000 * 100]
+    # 2.4% a year over 240 trading days is 0.01% a day.
+    expected: float = (statistics_module.mean(returns) - 0.01) / statistics_module.stdev(returns) * math.sqrt(240)
+    assert statistics["sharpe_ratio"] == pytest.approx(expected)
 
 
 @pytest.mark.parametrize("pnl", [-100.0, 0.0, 100.0])

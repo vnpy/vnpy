@@ -87,6 +87,8 @@ class BacktestingEngine:
         """Set parameters.
 
         Args:
+            risk_free: Annual risk-free rate for the Sharpe ratio, in percent
+                like the reported returns (2 means 2%).
             fill_price: Match price mode. ``open`` keeps legacy open-based
                 fills; ``vwap`` uses ``turnover / volume`` when volume > 0.
         """
@@ -355,7 +357,8 @@ class BacktestingEngine:
                 return_std = cast(float, df["return"].std()) * 100
 
             if return_std:
-                daily_risk_free: float = self.risk_free / np.sqrt(self.annual_days)
+                # Convert the annual rate to a per-day rate
+                daily_risk_free: float = self.risk_free / self.annual_days
                 sharpe_ratio = (daily_return - daily_risk_free) / return_std * np.sqrt(self.annual_days)
             else:
                 sharpe_ratio = 0
