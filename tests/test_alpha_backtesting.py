@@ -189,6 +189,33 @@ def test_long_fill_cash_deducts_turnover_and_rate() -> None:
     assert engine.capital == capital
 
 
+def test_recalculating_daily_pnl_does_not_accumulate_trades() -> None:
+    vt_symbol: str = "rb2410.SHFE"
+    engine: BacktestingEngine = new_engine([vt_symbol], capital=100_000)
+    engine.long_rates[vt_symbol] = 0.01
+    engine.sizes[vt_symbol] = 10
+    add_history(
+        engine,
+        [
+            make_bar(vt_symbol, datetime(2024, 1, 2), 100, 101, 99, 100),
+            make_bar(vt_symbol, datetime(2024, 1, 3), 100, 106, 99, 105),
+            make_bar(vt_symbol, datetime(2024, 1, 4), 105, 106, 102, 103),
+        ],
+    )
+    run_recording(engine, target_volume=2, price_add=0)
+
+    first = engine.calculate_result()
+    assert first is not None
+    assert first["net_pnl"].to_list() == [0, 80, -40]
+
+    second = engine.calculate_result()
+    assert second is not None
+    assert second.equals(first)
+    _, trade_day, holding_day = engine.get_all_daily_results()
+    assert trade_day.contract_results[vt_symbol].trades == engine.get_all_trades()
+    assert holding_day.start_poses[vt_symbol] == 2
+
+
 def test_execute_trading_price_add_rounds_to_tick() -> None:
     vt_symbol: str = "rb2410.SHFE"
     close_price: float = 100.3
