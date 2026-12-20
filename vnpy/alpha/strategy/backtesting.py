@@ -477,7 +477,7 @@ class BacktestingEngine:
         performance_df: pl.DataFrame = (
             self.daily_df.with_columns(
                 # Cumulative return
-                cumulative_return=pl.col("balance").pct_change().cum_sum(),
+                cumulative_return=(pl.col("total_pnl") / pl.col("balance").shift(1)).cum_sum(),
                 # Cumulative cost
                 cumulative_cost=(pl.col("commission") / pl.col("balance").shift(1)).cum_sum()
             ).with_columns(
