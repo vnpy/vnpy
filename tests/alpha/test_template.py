@@ -1,0 +1,54 @@
+from datetime import datetime
+from unittest.mock import patch
+
+import polars as pl
+import pytest
+
+from vnpy.alpha.dataset.template import AlphaDataset
+
+
+def make_dataset() -> AlphaDataset:
+    df = pl.DataFrame({
+        "datetime": [datetime(2025, 1, 2)],
+        "vt_symbol": ["a"],
+        "close": [3.0],
+    })
+    period = ("2025-01-01", "2025-01-31")
+    return AlphaDataset(df, period, period, period)
+
+
+def test_precomputed_feature_skips_pool() -> None:
+    dataset = make_dataset()
+    dataset.add_feature("factor", result=dataset.df.rename({"close": "data"}))
+
+    with patch("vnpy.alpha.dataset.template.get_context") as context:
+        dataset.prepare_data()
+        context.return_value.Pool.assert_not_called()
+
+    assert dataset.raw_df["factor"].to_list() == [3.0]
+
+
+@pytest.mark.parametrize("workers", [None, 4])
+def test_pool_has_at_most_one_worker_per_expression(workers: int | None) -> None:
+    dataset = make_dataset()
+    dataset.add_feature("factor", pl.col("close") * 2)
+
+    with patch("vnpy.alpha.dataset.template.get_context") as context:
+        dataset.prepare_data(max_workers=workers)
+        assert context.return_value.Pool.call_args.kwargs["processes"] == 1
+
+
+def test_features_and_label_share_worker() -> None:
+    dataset = make_dataset()
+    dataset.add_feature("factor", pl.col("close") * 2)
+    dataset.set_label("close + 1")
+    dataset.prepare_data(max_workers=1)
+
+    assert dataset.raw_df.columns == ["datetime", "vt_symbol", "factor", "label"]
+    assert dataset.raw_df.select("factor", "label").row(0) == (6.0, 4.0)
+
+
+@pytest.mark.parametrize("workers", [0, -1])
+def test_invalid_worker_count_without_expressions(workers: int) -> None:
+    with pytest.raises(ValueError):
+        make_dataset().prepare_data(max_workers=workers)

@@ -2,13 +2,13 @@
 Dataset template that calculates expressions and serves train, valid, and test segments.
 """
 
+import os
+import sys
 import time
 from datetime import datetime
 from typing import cast
 from collections.abc import Callable
 from multiprocessing import get_context
-from multiprocessing.context import BaseContext
-from multiprocessing.pool import IMapIterator, Pool
 
 import polars as pl
 import pandas as pd
@@ -99,34 +99,37 @@ class AlphaDataset:
         """
         Generate required data
         """
-        # List for feature data results
-        results: list = []
+        if max_workers is not None and max_workers < 1:
+            raise ValueError("Number of processes must be at least 1")
 
         # Iterate through expressions for calculation
         expressions: list[tuple[str, str | pl.expr.expr.Expr]] = list(self.feature_expressions.items())
-
         if self.label_expression:
             expressions.append(("label", self.label_expression))
 
+        # List for feature data results
+        results: list[pl.Series] = []
+
         # Create process pool
-        logger.info("开始计算表达式因子特征")
+        if expressions:
+            logger.info("开始计算表达式因子特征")
 
-        context: BaseContext = get_context("spawn")
+            # Each worker receives the full DataFrame, so avoid starting idle workers.
+            if max_workers is None:
+                cpu_count = os.process_cpu_count() if sys.version_info >= (3, 13) else os.cpu_count()
+                max_workers = cpu_count or 1
 
-        # Send the DataFrame to each worker once instead of pickling it again for every expression
-        pool: Pool
-        with context.Pool(
-            processes=max_workers,
-            initializer=init_feature_worker,
-            initargs=(self.df,)
-        ) as pool:
-            # Calculate all expressions in parallel
-            it: IMapIterator[pl.Series] = pool.imap(calculate_worker_feature, expressions)
+            # Send the DataFrame to each worker once instead of pickling it again for every expression
+            with get_context("spawn").Pool(
+                processes=min(max_workers, len(expressions)),
+                initializer=init_feature_worker,
+                initargs=(self.df,)
+            ) as pool:
+                # Calculate all expressions in parallel
+                features = pool.imap(calculate_worker_feature, expressions)
 
-            # Collect results
-            result: pl.Series
-            for result in tqdm(it, total=len(expressions)):
-                results.append(result)
+                # Collect results
+                results.extend(tqdm(features, total=len(expressions)))
 
         self.result_df = self.df.with_columns(results)
 

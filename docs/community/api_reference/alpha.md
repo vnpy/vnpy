@@ -144,7 +144,7 @@ def show_signal_performance(self, signal: pl.DataFrame) -> None
 
 - `add_feature`：`expression`与`result`二选一；`result`须包含`datetime`、`vt_symbol`与`data`列。
 - `add_processor`：`task`为`"infer"`时添加到推理预处理器列表，否则添加到训练预处理器列表。
-- `prepare_data`：多进程计算所有因子与标签表达式，按`filters`筛选成分股区间后生成`raw_df`。
+- `prepare_data`：按表达式数量限制进程数，每个子进程只接收一次输入表。仅有预计算特征时跳过进程池。合并特征并按`filters`筛选成分股区间，生成`raw_df`。
 - `show_feature_performance` / `show_signal_performance`：分别对数据集中的单个特征（按`name`指定）或外部传入的预测信号（`signal`）计算绩效指标并绘制交互式图表，展示分组收益、Rank IC、分位换手率与稳定性等指标。
 
 > 注意：`add_feature`与`set_label`支持的字符串因子表达式仅面向本地受信用户自行编写与执行，不应直接执行来自Web请求、开放API、远程配置或其他不可信来源的未校验表达式；如需接收外部输入，应由业务系统先做白名单限制、表达式校验、人工审核或隔离执行。
