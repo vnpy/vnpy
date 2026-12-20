@@ -193,7 +193,9 @@ class AlphaLab:
             return None
 
         # Read data for each symbol
-        dfs: list = []
+        dfs: list[pl.DataFrame] = []
+        price_fields: list[str] = ["open", "high", "low", "close"]
+        fields: list[str] = [*price_fields, "volume", "turnover", "open_interest"]
 
         vt_symbol: str
         for vt_symbol in vt_symbols:
@@ -212,22 +214,25 @@ class AlphaLab:
             if df.is_empty():
                 continue
 
+            if not df["datetime"].is_sorted():
+                df = df.sort("datetime")
+
             # Check the raw fields before a zero volume produces a NaN VWAP.
-            fields = ["open", "high", "low", "close", "volume", "turnover", "open_interest"]
-            suspended = pl.all_horizontal(pl.col(fields) == 0)
+            suspended: pl.Expr = pl.all_horizontal(pl.col(fields) == 0)
             df = df.with_columns(
                 pl.when(suspended).then(float("nan")).otherwise(pl.col(name)).alias(name)
                 for name in fields
             )
 
-            # Normalize against the first usable close for this symbol.
-            close = pl.col("close")
-            close_0 = df.select(close.filter(close.is_finite() & (close != 0)).first()).item()
+            # Do not use a later close to normalize earlier prices.
+            close: pl.Expr = pl.col("close")
+            valid_close: pl.Expr = (close.is_finite() & (close != 0)).fill_null(False)
+            close_0: float | None = df.select(close.filter(valid_close).first()).item()
             if close_0 is None:
                 close_0 = float("nan")
 
             df = df.with_columns(
-                pl.col("open", "high", "low", "close") / close_0,
+                pl.when(valid_close.cum_max()).then(pl.col(price_fields) / close_0).otherwise(float("nan")),
                 (pl.col("turnover") / pl.col("volume")).alias("vwap")
             )
 
