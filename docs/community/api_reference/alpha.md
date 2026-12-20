@@ -238,6 +238,8 @@ ts_log(feature)                      # 自然对数
 ts_abs(feature)                      # 绝对值
 ```
 
+`ts_cov`按`datetime`和`vt_symbol`一一配对，保留第一个特征的行序。每个特征的键必须唯一。按合约在最近`window`行内计算总体协方差（`ddof=0`），只使用两列均为有限值的观测。有效配对不足两组时返回`null`，窗口为1时一组即可。样本充足且任一列为常量时返回0。
+
 ### 截面算子（`vnpy.alpha.dataset.cs_function`）
 
 ```python

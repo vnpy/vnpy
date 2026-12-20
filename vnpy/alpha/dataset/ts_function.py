@@ -314,18 +314,33 @@ def ts_delta(feature: DataProxy, window: int) -> DataProxy:
 
 def ts_cov(feature1: DataProxy, feature2: DataProxy, window: int) -> DataProxy:
     """Calculate covariance between two features over a rolling window"""
-    # Match ts_std (ddof=0), using only paired observations even for constant series.
-    df_merged: pl.DataFrame = feature1.df.join(
-        feature2.df, on=["datetime", "vt_symbol"], maintain_order="left"
+    # Retain the left time axis so missing keys cannot shorten a window.
+    keys: list[str] = ["datetime", "vt_symbol"]
+    paired: pl.DataFrame = feature1.df.join(
+        feature2.df, on=keys, how="left", maintain_order="left", validate="1:1"
     )
-    df: pl.DataFrame = df_merged.select(
-        pl.col("datetime"),
-        pl.col("vt_symbol"),
-        pl.rolling_cov(
-            "data", "data_right", window_size=window, min_samples=min(2, window), ddof=0
-        ).over("vt_symbol").alias("data")
+    x: pl.Expr = pl.col("data")
+    y: pl.Expr = pl.col("data_right")
+    valid: pl.Expr = x.is_finite() & y.is_finite()
+    paired = paired.with_columns(pl.when(valid).then(v.cast(pl.Float64)) for v in (x, y))
+
+    # Center on the first complete pair to reduce cancellation at large offsets.
+    centered: pl.DataFrame = paired.with_columns(
+        v - v.drop_nulls().first().over("vt_symbol") for v in (x, y)
     )
-    return DataProxy(df)
+    minimum: int = min(2, window)
+    # Constant windows must tie exactly in cross-sectional ranks.
+    constant: pl.Expr = pl.any_horizontal(
+        v.rolling_min(window, min_samples=minimum) == v.rolling_max(window, min_samples=minimum)
+        for v in (x, y)
+    )
+    covariance: pl.Expr = pl.rolling_cov(x, y, window_size=window, min_samples=minimum, ddof=0)
+    result: pl.Expr = (
+        pl.when(covariance.is_not_null() & constant).then(0.0).otherwise(covariance).over("vt_symbol")
+    )
+    if feature1.df["data"].dtype == feature2.df["data"].dtype == pl.Float32:
+        result = result.cast(pl.Float32)
+    return DataProxy(centered.select(*keys, result.alias("data")))
 
 
 def ts_decay_linear(feature: DataProxy, window: int) -> DataProxy:
