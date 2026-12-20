@@ -48,7 +48,7 @@ def set_target(self, target_name: str) -> None
 def generate_settings(self) -> list[dict]
 ```
 
-- `add_parameter`：不传`end`或`step`时添加固定值`[start]`，均传入时按`step`步进生成范围候选列表，返回`(是否成功, 提示信息)`。
+- `add_parameter`：不传`end`或`step`时添加固定值`[start]`，均传入时从`start`按`step`生成不超过`end`的候选值，只有恰好到达时才包含终点。起点和步长都是整数时保留整数类型，其余范围按十进制步长计算。返回`(是否成功, 提示信息)`。
 
 ---
 
