@@ -482,19 +482,26 @@ class BacktestingEngine:
         for bar in benchmark_bars:
             benchmark_prices.append(bar.close_price)
 
+        # Use the same opening balance for gross returns, costs and turnover.
+        opening_balance: pl.Expr = pl.col("balance").shift(1, fill_value=self.capital)
+        benchmark_price: pl.Expr = pl.col("benchmark_price")
+
         # Calculate strategy performance
         performance_df: pl.DataFrame = (
             self.daily_df.with_columns(
                 # Cumulative return
-                cumulative_return=pl.col("balance").pct_change().cum_sum(),
+                cumulative_return=(pl.col("total_pnl") / opening_balance).cum_sum(),
                 # Cumulative cost
-                cumulative_cost=(pl.col("commission") / pl.col("balance").shift(1)).cum_sum()
+                cumulative_cost=(pl.col("commission") / opening_balance).cum_sum(),
+                turnover_ratio=pl.col("turnover") / opening_balance
             ).with_columns(
                 # Benchmark price
                 benchmark_price=pl.Series(values=benchmark_prices, dtype=pl.Float64)
             ).with_columns(
-                # Benchmark return
-                benchmark_return=pl.col("benchmark_price").pct_change().cum_sum()
+                # The first benchmark close is the base for subsequent returns.
+                benchmark_return=(
+                    benchmark_price / benchmark_price.shift(1, fill_value=benchmark_price.first()) - 1
+                ).cum_sum()
             ).with_columns(
                 # Excess return
                 excess_return=(pl.col("cumulative_return") - pl.col("benchmark_return"))
@@ -502,10 +509,14 @@ class BacktestingEngine:
                 # Net excess return
                 net_excess_return=(pl.col("excess_return") - pl.col("cumulative_cost")),
             ).with_columns(
-                # Excess return drawdown
-                excess_return_drawdown=(pl.col("excess_return") - pl.col("excess_return").cum_max()),
+                # Measure drawdowns from zero until cumulative excess return turns positive.
+                excess_return_drawdown=(
+                    pl.col("excess_return") - pl.col("excess_return").cum_max().clip(lower_bound=0)
+                ),
                 # Net excess return drawdown
-                net_excess_return_drawdown=(pl.col("net_excess_return") - pl.col("net_excess_return").cum_max())
+                net_excess_return_drawdown=(
+                    pl.col("net_excess_return") - pl.col("net_excess_return").cum_max().clip(lower_bound=0)
+                )
             )
         )
 
@@ -549,7 +560,7 @@ class BacktestingEngine:
         )
         turnover_curve: go.Scatter = go.Scatter(
             x=self.daily_df["date"],
-            y=self.daily_df["turnover"] / self.daily_df["balance"].shift(1),
+            y=performance_df["turnover_ratio"],
             name="Turnover",
         )
         excess_drawdown_curve: go.Scatter = go.Scatter(
