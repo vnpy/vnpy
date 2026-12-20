@@ -1,10 +1,18 @@
 from datetime import datetime
+from functools import partial
 
 import numpy as np
 import pandas as pd
 import polars as pl
 
-from vnpy.alpha.dataset.processor import process_cs_rank_norm, process_replace_inf
+from vnpy.alpha.dataset.processor import (
+    process_cs_norm,
+    process_cs_rank_norm,
+    process_drop_na,
+    process_fill_na,
+    process_replace_inf,
+)
+from vnpy.alpha.dataset.template import AlphaDataset
 
 
 DATES: list[datetime] = [datetime(2025, 1, 2), datetime(2025, 1, 3), datetime(2025, 1, 6)]
@@ -91,3 +99,63 @@ def test_rank_norm_counts_valid_samples_per_column() -> None:
     assert result["feature"].to_list() == [0.0, None, 0.865, 1.73, None, 0.865]
     assert result["other"].to_list() == [None, 1.73, 0.0, 1.73, None, 1.73]
     assert result["label"].equals(df["label"])
+
+
+def test_append_fill_na_without_label_allows_dropping_missing_labels() -> None:
+    df = pl.DataFrame({
+        "datetime": [
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 3),
+            datetime(2025, 1, 3),
+        ],
+        "vt_symbol": ["a", "b", "c", "a", "b"],
+        "feature": [1.0, None, 3.0, 4.0, 5.0],
+        "label": [0.0, 2.0, np.nan, 1.0, None],
+    })
+    period = ("2025-01-02", "2025-01-03")
+    dataset = AlphaDataset(df, period, period, period)
+    dataset.raw_df = df
+    dataset.infer_df = df
+    dataset.learn_df = df
+
+    dataset.add_processor("infer", partial(process_fill_na, fill_value=0, fill_label=False))
+    dataset.add_processor("learn", partial(process_drop_na, names=["label"]))
+    dataset.add_processor("learn", partial(process_cs_norm, names=["label"], method="zscore"))
+    dataset.add_processor("learn", partial(process_drop_na, names=["label"]))
+
+    dataset.process_data()
+
+    # Infer rows stay intact with missing features filled, while missing labels remain untouched.
+    assert len(dataset.infer_df) == 5
+    assert dataset.infer_df["feature"].to_list() == [1.0, 0.0, 3.0, 4.0, 5.0]
+    assert np.isnan(dataset.infer_df["label"][2])
+    assert dataset.infer_df["label"][4] is None
+
+    # Learn drops missing labels and single-sample degenerate z-score days, keeping real zero labels.
+    assert dataset.learn_df.select(["datetime", "vt_symbol"]).to_dicts() == [
+        {"datetime": datetime(2025, 1, 2), "vt_symbol": "a"},
+        {"datetime": datetime(2025, 1, 2), "vt_symbol": "b"},
+    ]
+    assert np.all(np.isfinite(dataset.learn_df["label"].to_numpy()))
+
+
+def test_drop_na_after_cs_zscore_removes_constant_cross_section() -> None:
+    df = pl.DataFrame({
+        "datetime": [
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 3),
+            datetime(2025, 1, 3),
+        ],
+        "vt_symbol": ["a", "b", "a", "b"],
+        "feature": [1.0, 2.0, 3.0, 4.0],
+        "label": [1.0, 3.0, 5.0, 5.0],
+    })
+
+    normed = process_cs_norm(df, method="zscore", names=["label"])
+    cleaned = process_drop_na(normed, names=["label"])
+
+    assert cleaned["datetime"].to_list() == [datetime(2025, 1, 2), datetime(2025, 1, 2)]
+    assert np.all(np.isfinite(cleaned["label"].to_numpy()))
