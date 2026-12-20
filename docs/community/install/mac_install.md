@@ -15,35 +15,27 @@
 
 1. 从Python官网或通过brew安装Python，最低版本为Python 3.13。在终端（Terminal）中检查版本。
 
-```python3
-python3
-```
-检查确认打开的Python解释器为3.13及以上版本。
-
-2. 使用brew安装TA-Lib的C++开发包：
-
-```python3
-brew install ta-lib
+```bash
+python3 --version
 ```
 
-3. 安装NumPy和TA-Lib（Python），这里推荐使用清华PyPI镜像解决官方源访问困难的问题：
+2. 安装VeighNa核心框架。pip会一并安装NumPy和TA-Lib，TA-Lib只使用预编译的wheel包，无需通过brew安装底层C库。
 
-```python3
-python3 -m pip install numpy==2.2.3 -i https://pypi.tuna.tsinghua.edu.cn/simple
-python3 -m pip install ta-lib==0.6.4 -i https://pypi.tuna.tsinghua.edu.cn/simple
+```bash
+python3 -m pip install --only-binary=ta-lib vnpy
 ```
 
-4. 安装米筐RQData客户端，注意这里使用的是米筐PyPI源：
+如果已下载VeighNa源代码，也可以在解压后的源代码目录运行`bash install_osx.sh`。脚本默认使用`python3`和`https://pypi.vnpy.com`。若镜像缺少匹配的wheel包，可以运行`bash install_osx.sh python3 https://pypi.org/simple`。
+
+3. 安装米筐RQData客户端，注意这里使用的是米筐PyPI源：
 
 ```python3
 python3 -m pip install rqdatac --index=https://pypi2.ricequant.com/simple
 ```
 
-5. 安装VeighNa核心框架，以及需要使用的功能插件模块：
+4. 安装需要使用的功能插件模块。
 
-
-```python3
-python3 -m pip install vnpy -i https://pypi.tuna.tsinghua.edu.cn/simple
+```bash
 python3 -m pip install vnpy_ctastrategy vnpy_ctabacktester vnpy_datamanager vnpy_sqlite vnpy_rqdata -i https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 这里的例子中包括（具体可以根据自己的需求调整）：
@@ -55,7 +47,7 @@ python3 -m pip install vnpy_ctastrategy vnpy_ctabacktester vnpy_datamanager vnpy
 
 pip安装过程中如果出现报错某些依赖库的缺失，可以尝试先pip install该依赖库，然后再次执行上述安装命令。
 
-6. 安装CTP交易接口模块：
+5. 安装CTP交易接口模块：
 
 由于新版本CTP的Mac系统API项目结构发生了较大变化，改为了使用framework目录的结构，因此无法再直接从PyPI下载预编译好的wheel二进制包进行安装。
 

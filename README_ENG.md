@@ -238,6 +238,8 @@ Note: The above description of functional features is based on the documentation
 
 Download the latest version from [here](https://github.com/vnpy/vnpy/releases), unzip it and run the following command to install it.
 
+The scripts install TA-Lib from a prebuilt wheel using pip. They use `https://pypi.vnpy.com` by default. To override the defaults, pass the Python executable and package index URL as the first two arguments.
+
 **Windows**
 
 ```

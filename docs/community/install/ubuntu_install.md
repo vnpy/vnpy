@@ -22,29 +22,17 @@ tar -xzf vnpy-版本号.tar.gz
 
 ### 执行一键安装
 
-安装VeighNa前需要先安装gcc编译器，用于编译C++类接口文件。在终端中运行以下命令：
+进入解压后的VeighNa源代码目录，运行安装脚本。脚本默认使用`python3`和`https://pypi.vnpy.com`，通过pip安装VeighNa及其依赖。
 
 ```bash
-sudo apt-get update
-sudo apt-get install build-essential
+bash install.sh
 ```
 
-然后`ls`进入之前解压出来的VeighNa源代码目录（包含install.sh文件），打开终端运行如下命令执行一键安装：
+TA-Lib只安装预编译的wheel包，无需编译底层C库。若镜像缺少匹配的wheel包，可以指定Python解释器和安装源。
 
 ```bash
-sudo bash install.sh
+bash install.sh python3.13 https://pypi.org/simple
 ```
-
-请注意，如果python软连接名不为python，比如python3或python3.13，请执行如下命令：
-
-```bash
-sudo bash install.sh 你的python软连接
-```
-
-一键安装过程整体分为2步：
-
-1. 下载安装ta-lib库和numpy；
-2. 安装VeighNa本身。
 
 > 若是在虚拟机上运行，请把内存调至4G以上，否则会报错内存不足。
 
@@ -91,7 +79,7 @@ sudo apt-get install libxcb-xinerama0
 terminate called after throwing an instance of 'std::runtime_error'
 what(): locale::facet::_S_create_c_locale name not valid
 
-可以使用local-gen安装中文编码尝试解决：
+以普通用户运行安装脚本时不会修改系统语言设置。可以单独运行以下命令生成中文编码。
 
 ```bash
 sudo locale-gen zh_CN.GB18030
@@ -109,7 +97,14 @@ sudo locale-gen zh_CN.UTF-8 zh_CN.GB18030
 
 ### 安装依赖与路径分隔符
 
-在Linux系统中安装C++接口时，如果使用`--no-build-isolation`参数，需要提前安装以下依赖库：
+如果还需要从源码安装C++交易接口，请先安装编译器。
+
+```bash
+sudo apt-get update
+sudo apt-get install build-essential
+```
+
+如果使用`--no-build-isolation`参数，需要提前安装以下依赖库：
 
 ```bash
 uv pip install meson-python meson pybind11

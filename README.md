@@ -236,6 +236,8 @@ vnpy.alpha模块的设计理念受到[Qlib](https://github.com/microsoft/qlib)�
 
 在[这里](https://github.com/vnpy/vnpy/releases)下载Release发布版本，解压后运行以下命令安装：
 
+安装脚本通过pip安装TA-Lib预编译包，无需手动编译。默认安装源为`https://pypi.vnpy.com`，可以通过前两个参数指定Python解释器和安装源。
+
 **Windows**
 
 ```

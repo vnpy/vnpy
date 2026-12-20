@@ -1,16 +1,14 @@
 @ECHO OFF
-SET python=%1
-SET pypi_index=%2
-IF     %python%""     == "" SET python=python
-IF     %pypi_index%"" == "" SET pypi_index=https://pypi.vnpy.com
-IF NOT %pypi_index%"" == "" SET pypi_index=--index-url %pypi_index%
+SETLOCAL
+SET "python=%~1"
+SET "pypi_index=%~2"
+IF NOT DEFINED python SET "python=python"
+IF NOT DEFINED pypi_index SET "pypi_index=https://pypi.vnpy.com"
 @ECHO ON
 
 :: Upgrade pip & wheel
-%python% -m pip install --upgrade pip wheel %pypi_index%
-
-::Install prebuild wheel
-%python% -m pip install --extra-index-url https://pypi.vnpy.com ta_lib==0.6.4
+"%python%" -m pip install --upgrade pip wheel --index-url "%pypi_index%"
+IF ERRORLEVEL 1 EXIT /B 1
 
 :: Install VeighNa
-%python% -m pip install .
+"%python%" -m pip install --only-binary=ta-lib . --index-url "%pypi_index%"

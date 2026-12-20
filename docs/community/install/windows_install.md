@@ -96,14 +96,15 @@ examples.run()
 
 下载完成后解压，然后启动命令行工具（CMD或者PowerShell），进入源代码所在的目录后（即install.bat文件所在的目录），输入下列命令运行脚本执行一键安装：
 
-```bash
-install.bat
+```bat
+.\install.bat
 ```
 
-一键安装过程整体分为2步：
+脚本默认从`https://pypi.vnpy.com`安装VeighNa及其依赖。TA-Lib只安装预编译的wheel包，无需单独安装底层C库。若提示找不到匹配的版本，请检查Python版本和镜像中的wheel包。也可以指定Python解释器和安装源。
 
-1. 下载安装ta-lib库；
-2. 安装VeighNa本身。
+```bat
+.\install.bat python https://pypi.org/simple
+```
 
 如果某一步安装过程中发生错误，请截取保存命令行中的报错信息（**注意优先保存底部的报错内容**），前往VeighNa社区论坛发帖提问寻求帮助。
 
