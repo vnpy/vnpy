@@ -2,6 +2,7 @@ from datetime import date, datetime
 from typing import cast
 
 import polars as pl
+import pytest
 
 from vnpy.alpha.lab import AlphaLab
 from vnpy.alpha.strategy.backtesting import BacktestingEngine
@@ -269,3 +270,13 @@ def test_backtest_without_drawdown_has_statistics() -> None:
     assert round(statistics["daily_return"], 6) == round(
         (0.01 + 20_000 / 1_010_000 + 5_000 / 1_030_000) / 3 * 100, 6
     )
+
+
+@pytest.mark.parametrize("pnl", [-100.0, 0.0, 100.0])
+def test_single_day_statistics(pnl: float) -> None:
+    statistics = statistics_for([pnl], capital=1000)
+
+    assert statistics["daily_return"] == pytest.approx(pnl / 10)
+    assert statistics["max_drawdown"] == min(pnl, 0)
+    assert statistics["return_std"] == 0
+    assert statistics["sharpe_ratio"] == 0

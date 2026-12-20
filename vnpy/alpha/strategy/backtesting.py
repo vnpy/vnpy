@@ -350,7 +350,9 @@ class BacktestingEngine:
             total_return = (end_balance / self.capital - 1) * 100
             annual_return = total_return / total_days * self.annual_days
             daily_return = cast(float, df["return"].mean()) * 100
-            return_std = cast(float, df["return"].std()) * 100
+            # A single return has no sample standard deviation. Keep volatility and Sharpe at zero.
+            if total_days > 1:
+                return_std = cast(float, df["return"].std()) * 100
 
             if return_std:
                 daily_risk_free: float = self.risk_free / np.sqrt(self.annual_days)

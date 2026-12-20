@@ -438,4 +438,5 @@ def get_holding_value(self) -> float
 ```
 
 - `fill_price`：撮合成交价模式，默认`"open"`（按开盘价优先限价撮合），设为`"vwap"`时按当根K线`turnover / volume`结算（成交量为0时回退至收盘价）。
+- `calculate_statistics`：首日收益和回撤以初始资金为基准。仅有一个交易日时，收益标准差和夏普比率记为 0。没有回撤时，收益回撤比记为 0。
 - `show_performance`：传入基准指数本地代码（如`"000300.SSE"`），绘制收益对比（`Return`）、超额收益（`Alpha`）、换手率（`Turnover`）及两张超额收益回撤图（`Alpha Drawdown`和`Alpha Drawdown with Cost`）。
