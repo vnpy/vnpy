@@ -3,7 +3,6 @@
 
 .. toctree::
    :maxdepth: 2
-   :caption: Elite版
 
    introduction.md
    veighna_station.md
@@ -12,5 +11,6 @@
    database.md
    datafeed.md
    pycharm.md
+   vscode.md
    contribution.md
    i18n.md

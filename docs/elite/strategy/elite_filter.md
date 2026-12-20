@@ -21,7 +21,7 @@ filter_setting.json文件生成之后，会放置在VeighNa Elite Trader运行�
 
 如果交易的品种较少，可以自己手动创建一个filter_setting.json文件并填入相应合约交易时间配置信息（允许推送进策略的K线时间段），如下图所示：
 
-```
+```json
 {
     "IF": [
         ["9:30:00", "11:29:00"],

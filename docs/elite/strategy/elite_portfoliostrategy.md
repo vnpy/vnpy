@@ -29,20 +29,15 @@ PortfolioStrategy模块需要启动之前通过【策略应用】标签页加载
 
 ## 策略文件目录
 
-<span id="jump">
-
 对于用户自行开发的策略，需要放到VeighNa Elite Trader运行时目录下的**strategies**目录中，才能被识别加载。具体的运行时目录路径，可以在VeighNa Elite Trader主界面顶部的标题栏查看。
 
 对于在Windows上默认安装的用户来说，放置策略的strategies目录路径通常为：
 
-```
+```text
 C:\Users\Administrator\strategies
 ```
 
 其中Administrator为当前登录Windows的系统用户名。
-
-</span>
-
 
 ## 创建策略实例
 
@@ -232,7 +227,7 @@ C:\Users\Administrator\strategies
 
 多合约组合策略模板提供了信号生成和委托管理功能，用户可以基于该模板自行开发多合约组合策略。
 
-用户自行开发的策略可以放在用户运行文件夹下的[strategies](#jump)文件夹内。
+用户自行开发的策略可以放在用户运行文件夹下的[strategies](#策略文件目录)文件夹内。
 
 请注意：
    - 策略文件命名采用下划线模式，如portfolio_boll_channel_strategy.py，而策略类命名采用驼峰式，如PortfolioBollChannelStrategy。

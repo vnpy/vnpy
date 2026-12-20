@@ -96,7 +96,7 @@ examples.run()
 
 下载完成后解压，然后启动命令行工具（CMD或者PowerShell），进入源代码所在的目录后（即install.bat文件所在的目录），输入下列命令运行脚本执行一键安装：
 
-```
+```bash
 install.bat
 ```
 
@@ -113,7 +113,7 @@ install.bat
 
 输入如下命令即可启动VeighNa Trader：
 
-```
+```bash
 python run.py 
 ```
 

@@ -27,20 +27,15 @@ SpreadTrading模块需要启动之前通过【策略应用】标签页加载。
 
 ## 策略文件目录
 
-<span id="jump">
-
 对于用户自行开发的策略，需要放到VeighNa Elite Trader运行时目录下的**strategies**目录中，才能被识别加载。具体的运行时目录路径，可以在VeighNa Elite Trader主界面顶部的标题栏查看。
 
 对于在Windows上默认安装的用户来说，放置策略的strategies目录路径通常为：
 
-```
+```text
 C:\Users\Administrator\strategies
 ```
 
 其中Administrator为当前登录Windows的系统用户名。
-
-</span>
-
 
 ## 创建价差合约
 
@@ -125,7 +120,7 @@ C:\Users\Administrator\strategies
 
 ## 半自动算法交易
 
-用户可以通过模块界面左上角【交易】组件选择算法（目前支持[三种算法](#jump1)）进行半自动算法交易，如下图所示：
+用户可以通过模块界面左上角【交易】组件选择算法（目前支持[三种算法](#算法介绍)）进行半自动算法交易，如下图所示：
 
 ![](https://vnpy-doc.oss-cn-shanghai.aliyuncs.com/elite/spreadtrading/10.png)
 
@@ -267,7 +262,7 @@ C:\Users\Administrator\strategies
 
 价差交易策略模板提供了信号生成和委托管理功能，用户可以基于模板自行开发策略。
 
-用户自行开发的策略可以放在用户运行文件夹下的[strategies](#jump)文件夹内。
+用户自行开发的策略可以放在用户运行文件夹下的[strategies](#策略文件目录)文件夹内。
 
 请注意：
 
@@ -832,8 +827,6 @@ cancel_order和cancel_all都是负责撤单的交易请求类函数。cancel_ord
 
 ## 算法介绍
 
-<span id="jump1">
-
 价差套利模块都是通过价差算法来执行价差交易，从而将相对复杂的多条腿交易执行简化为面向价差组合的普通委托，封装掉所有主动腿下单和被动腿对冲的细节。
 
 ### 算法检查函数
@@ -903,5 +896,3 @@ cancel_order和cancel_all都是负责撤单的交易请求类函数。cancel_ord
 #### 不足
 
  - 缺乏灵活性，可选择合约范围有限
-
-</span>

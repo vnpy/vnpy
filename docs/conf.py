@@ -18,13 +18,13 @@
 # -- Project information -----------------------------------------------------
 
 project = 'VeighNa'
-copyright = '2015 - 2024, 上海韦纳软件科技有限公司'
+copyright = '2015 - 2026, 上海韦纳软件科技有限公司'
 author = '上海韦纳软件科技有限公司'
 
 # The short X.Y version
-version = '2024.7.18'
+version = '2026.12.19'
 # The full version, including alpha/beta/rc tags
-release = '2024.7.18'
+release = '2026.12.19'
 
 # -- General configuration ---------------------------------------------------
 
@@ -38,8 +38,10 @@ release = '2024.7.18'
 extensions = [
     'sphinx.ext.autodoc',
     'sphinx.ext.intersphinx',
-    'recommonmark',
+    'myst_parser',
 ]
+
+myst_heading_anchors = 3
 
 # Add any paths that contain templates here, relative to this directory.
 templates_path = ['_templates']
@@ -63,7 +65,7 @@ master_doc = 'index'
 #
 # This is also used if you do content translation via gettext catalogs.
 # Usually you set "language" from the command line for these cases.
-language = None
+language = 'zh_CN'
 locale_dirs = ["locale/"]
 
 # List of patterns, relative to source directory, that match files and

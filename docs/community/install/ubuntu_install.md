@@ -16,7 +16,7 @@
 
 下载完成后，在压缩包所在目录打开终端，用tar命令解压，文件名换成实际下载的压缩包：
 
-```
+```bash
 tar -xzf vnpy-版本号.tar.gz
 ```
 
@@ -24,20 +24,20 @@ tar -xzf vnpy-版本号.tar.gz
 
 安装VeighNa前需要先安装gcc编译器，用于编译C++类接口文件。在终端中运行以下命令：
 
-```
+```bash
 sudo apt-get update
 sudo apt-get install build-essential
 ```
 
 然后`ls`进入之前解压出来的VeighNa源代码目录（包含install.sh文件），打开终端运行如下命令执行一键安装：
 
-```
+```bash
 sudo bash install.sh
 ```
 
 请注意，如果python软连接名不为python，比如python3或python3.13，请执行如下命令：
 
-```
+```bash
 sudo bash install.sh 你的python软连接
 ```
 
@@ -55,7 +55,7 @@ sudo bash install.sh 你的python软连接
 
 点击鼠标右键打开终端，输入如下命令即可启动VeighNa Trader：
 
-```
+```bash
 python run.py 
 ```
 
@@ -72,7 +72,7 @@ python run.py
 
 如果安装时出现由于找不到头文件导致的报错“command ‘gcc’ failed with exit status 1”，可能是没有正确安装Python开发环境造成的。可以在终端中运行下述命令尝试解决：
 
-```
+```bash
 sudo apt-get install 你的python软连接-dev
 ```
 
@@ -80,7 +80,7 @@ sudo apt-get install 你的python软连接-dev
 
 在有图形界面的Ubuntu系统上启动，如果出现qt.qpa.plugin: Could not load the Qt platform plugin "xcb" in "" even though it was found的报错，可以在终端中运行下述命令来安装libxcb-xinerama0，尝试解决图形驱动的依赖问题：
 
-```
+```bash
 sudo apt-get install libxcb-xinerama0
 ```
 
@@ -93,13 +93,13 @@ what(): locale::facet::_S_create_c_locale name not valid
 
 可以使用local-gen安装中文编码尝试解决：
 
-```
+```bash
 sudo locale-gen zh_CN.GB18030
 ```
 
 如果还没有解决，可能是因为系统缺少中文字体支持。解决方法如下：
 
-```
+```bash
 sudo apt-get update
 sudo apt-get install -y fonts-noto-cjk fonts-wqy-zenhei fonts-wqy-microhei
 fc-cache -f -v

@@ -161,8 +161,9 @@ def get_digits(value: float) -> int:
 
     if "e-" in value_str:
         buf: str
-        _, buf = value_str.split("e-")
-        return int(buf)
+        mantissa, buf = value_str.split("e-")
+        decimals: int = len(mantissa.split(".")[1]) if "." in mantissa else 0
+        return int(buf) + decimals
     elif "." in value_str:
         _, buf = value_str.split(".")
         return len(buf)
@@ -223,6 +224,7 @@ class BarGenerator:
         elif (
             (self.bar.datetime.minute != tick.datetime.minute)
             or (self.bar.datetime.hour != tick.datetime.hour)
+            or (self.bar.datetime.date() != tick.datetime.date())
         ):
             self.bar.datetime = self.bar.datetime.replace(
                 second=0, microsecond=0

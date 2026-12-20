@@ -86,3 +86,11 @@ def test_argmax_and_argmin_skip_nan_like_polars() -> None:
         [None, None, 1.0, 1.0, 3.0, 2.0, 1.0, 1.0, 3.0, 2.0,
          None, None, None, None, 1.0, 3.0, 2.0, 1.0, 1.0, 3.0],
     )
+
+
+def test_decay_linear_weights_latest_value_most() -> None:
+    frame: pl.DataFrame = sample_frame()
+
+    decayed: pl.DataFrame = calculate_by_expression(frame, "ts_decay_linear(close, 2)")
+
+    assert_values(data_values(decayed), [None, 7 / 3, 13 / 3, None, 8 / 3, 6.0])

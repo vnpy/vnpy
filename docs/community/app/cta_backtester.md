@@ -29,7 +29,7 @@ main_engine.add_app(CtaBacktesterApp)
 
 对于在Windows上默认安装的用户来说，放置策略的strategies目录路径通常为：
 
-```
+```text
 C:\Users\Administrator\strategies
 ```
 
@@ -50,8 +50,6 @@ C:\Users\Administrator\strategies
 
 下载数据需要填写本地代码、K线周期、开始日期以及结束日期四个字段信息：
 
-<span id="jump">
-
 - 本地代码
   - 格式为合约代码 + 交易所名称
   - 如IF888.CFFEX、rb2105.SHFE
@@ -64,8 +62,6 @@ C:\Users\Administrator\strategies
 - 开始和结束日期
   - 格式为yyyy/mm/dd
   - 如2018/2/25、2021/2/28
-
-</span>
 
 填写完成后，点击下方【下载数据】按钮启动下载任务，成功后如下图所示：
 
@@ -94,7 +90,7 @@ Interactive Brokers盈透证券（IB）提供丰富的外盘市场历史数据�
   - 交易策略：在下拉框中选择要回测的策略名称；
   - 本地代码：注意不要漏掉交易所后缀；
 - 数据范围
-  - 格式详见本章[下载数据](#jump)部分的介绍；
+  - 格式详见本章[下载数据](#下载数据)部分的介绍；
 - 交易成本
   - 滑点：下单交易点位与实际交易点位的差别；
   - 百分比手续费：填写数字即可，不要填写百分数；

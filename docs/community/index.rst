@@ -7,3 +7,8 @@
    info/index
    install/index
    app/index
+   concepts/index
+   howto/index
+   tutorials/index
+   api_reference/index
+
