@@ -4,7 +4,8 @@ from unittest.mock import patch
 import polars as pl
 import pytest
 
-from vnpy.alpha.dataset.template import AlphaDataset
+from vnpy.alpha import AlphaDataset, register_functions
+from vnpy.alpha.dataset.utility import EXPRESSION_FUNCTIONS, DataProxy
 
 
 def make_dataset() -> AlphaDataset:
@@ -46,6 +47,28 @@ def test_features_and_label_share_worker() -> None:
 
     assert dataset.raw_df.columns == ["datetime", "vt_symbol", "factor", "label"]
     assert dataset.raw_df.select("factor", "label").row(0) == (6.0, 4.0)
+
+
+def _double(value: DataProxy) -> DataProxy:
+    return value + value
+
+
+def test_registered_function_in_spawned_worker() -> None:
+    def local_function(value: DataProxy) -> DataProxy:
+        return value
+
+    dataset = make_dataset()
+    dataset.add_feature("factor", "_double(close)")
+    dataset.set_label("_double(close) + 1")
+
+    with patch.dict(EXPRESSION_FUNCTIONS):
+        register_functions([_double, local_function])
+        dataset.prepare_data(max_workers=2)
+        assert dataset.raw_df.select("factor", "label").row(0) == (6.0, 7.0)
+
+        dataset.add_feature("factor", "local_function(close)")
+        with pytest.raises(ValueError, match="local_function.*importable module"):
+            dataset.prepare_data(max_workers=1)
 
 
 @pytest.mark.parametrize("workers", [0, -1])

@@ -6,6 +6,8 @@ import os
 import sys
 import time
 from datetime import datetime
+from functools import partial
+from importlib import import_module
 from typing import cast
 from collections.abc import Callable
 from multiprocessing import get_context
@@ -21,6 +23,7 @@ from .factor_performance import (
     prepare_factor_data,
 )
 from .utility import (
+    EXPRESSION_FUNCTIONS,
     to_datetime,
     Segment,
     calculate_by_expression,
@@ -119,11 +122,17 @@ class AlphaDataset:
                 cpu_count = os.process_cpu_count() if sys.version_info >= (3, 13) else os.cpu_count()
                 max_workers = cpu_count or 1
 
+            # Pass names only. A notebook function may pickle successfully but fail to load at worker startup.
+            function_modules = {
+                name: func.__module__ if getattr(func, "__qualname__", None) == name else None
+                for name, func in EXPRESSION_FUNCTIONS.items()
+            }
+
             # Send the DataFrame to each worker once instead of pickling it again for every expression
             with get_context("spawn").Pool(
                 processes=min(max_workers, len(expressions)),
                 initializer=init_feature_worker,
-                initargs=(self.df,)
+                initargs=(self.df, function_modules)
             ) as pool:
                 # Calculate all expressions in parallel
                 features = pool.imap(calculate_worker_feature, expressions)
@@ -336,12 +345,21 @@ def query_by_time(df: pl.DataFrame, start: datetime | str = "", end: datetime | 
 worker_df: pl.DataFrame = pl.DataFrame()
 
 
-def init_feature_worker(df: pl.DataFrame) -> None:
-    """
-    Store the DataFrame for feature calculation in a worker process
-    """
+def init_feature_worker(df: pl.DataFrame, function_modules: dict[str, str | None]) -> None:
+    """Store the DataFrame and defer custom imports until an expression calls the function."""
     global worker_df
     worker_df = df
+
+    for name, module in function_modules.items():
+        EXPRESSION_FUNCTIONS[name] = partial(_call_worker_function, module, name)
+
+
+def _call_worker_function(module: str | None, name: str, /, *args: object, **kwargs: object) -> object:
+    """Resolve custom functions inside the task so import errors reach the caller."""
+    func = getattr(import_module(module), name, None) if module else None
+    if not callable(func):
+        raise ValueError(f"Define '{name}' at the top level of an importable module for prepare_data")
+    return func(*args, **kwargs)
 
 
 def calculate_worker_feature(args: tuple[str, str | pl.expr.expr.Expr]) -> pl.Series:

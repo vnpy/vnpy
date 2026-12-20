@@ -165,7 +165,7 @@ def register_functions(functions: list[Callable]) -> None
 def to_datetime(arg: datetime | str) -> datetime
 ```
 
-- `register_functions`：按函数名注册自定义因子算子，注册后可在`add_feature`的字符串表达式中直接调用。
+- `register_functions`：按函数名注册自定义因子算子，供`add_feature`和`set_label`的字符串表达式调用。`prepare_data`使用`spawn`子进程，即使`max_workers=1`也需要将算子定义在子进程可导入的模块顶层。在Notebook中，请将算子写入独立的`.py`文件，导入后再注册。
 - `to_datetime`：将`"YYYY-MM-DD"`或`"YYYYMMDD"`字符串转为`datetime`对象。
 
 ---
