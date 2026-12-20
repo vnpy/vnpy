@@ -66,3 +66,28 @@ def test_cs_rank_norm_ranks_among_non_missing_values() -> None:
         expected = ((day_values.rank(pct=True) - 0.5) * 3.46).to_numpy()
         actual = result.filter(pl.col("datetime") == dt)["feature"].to_numpy()
         np.testing.assert_allclose(actual, expected, equal_nan=True)
+
+
+def test_replace_inf_preserves_prefix_and_uses_each_column_separately() -> None:
+    df = make_panel({
+        "a": [np.inf, -np.inf, 100.0],
+        "b": [5.0, None, 200.0],
+    }).with_columns(label=pl.Series([1.0, np.inf, 3.0, np.inf, 9.0, 4.0]))
+
+    result = process_replace_inf(df)
+    prefix = pl.col("datetime") < DATES[-1]
+    assert result.filter(prefix).equals(process_replace_inf(df.filter(prefix)))
+    assert result["feature"].to_list() == [5.0, None, 100.0, 5.0, None, 200.0]
+    assert result["label"].to_list() == [1.0, 9.0, 3.0, 1.0, 9.0, 4.0]
+
+
+def test_rank_norm_counts_valid_samples_per_column() -> None:
+    df = make_panel({
+        "a": [1.0, None, 2.0],
+        "b": [2.0, np.nan, 2.0],
+    }).with_columns(other=pl.Series([None, 4.0, 5.0, 1.0, None, 6.0]))
+
+    result = process_cs_rank_norm(df, ["feature", "other"])
+    assert result["feature"].to_list() == [0.0, None, 0.865, 1.73, None, 0.865]
+    assert result["other"].to_list() == [None, 1.73, 0.0, 1.73, None, 1.73]
+    assert result["label"].equals(df["label"])

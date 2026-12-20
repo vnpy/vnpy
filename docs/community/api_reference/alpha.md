@@ -198,10 +198,10 @@ def process_robust_zscore_norm(
 | `process_drop_na` | 删除指定列包含缺失值的样本行（默认仅检查特征列，不含标签列；删除缺失标签需显式传入`names=["label"]`） |
 | `process_fill_na` | 用固定值`fill_value`填充缺失值（`fill_label=False`时不填充标签列） |
 | `process_cs_fill_na` | 按时间截面均值填充指定列的缺失值 |
-| `process_replace_inf` | 将正负无穷值替换为各合约均值 |
+| `process_replace_inf` | 对前两列以外的每一列（包括标签），用同一时刻的有限值均值替换正负无穷。没有有限值时填入 `null`，原有 NaN 和 `null` 保持不变 |
 | `process_drop_feature` | 删除指定名称的特征列 |
 | `process_cs_norm` | 按时间截面标准化（`method`支持`"zscore"`与`"robust"`） |
-| `process_cs_rank_norm` | 按时间截面排名归一化 |
+| `process_cs_rank_norm` | 按时间截面逐列排名，并列取平均名次，分母为该列非缺失样本数。NaN 和 `null` 不参与排名 |
 | `process_ts_norm` | 基于指定时间段统计均值与标准差，对数据列（含特征列与标签列）做时序Z-Score标准化 |
 | `process_robust_zscore_norm` | 基于指定时间段中位数与MAD做稳健Z-Score标准化，`clip_outlier=True`时截断`[-3, 3]`之外的极值 |
 
