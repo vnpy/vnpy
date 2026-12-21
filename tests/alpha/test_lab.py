@@ -89,3 +89,29 @@ def test_load_bar_df_unsorted_bars(tmp_path: Path) -> None:
     assert df is not None
     assert df["datetime"].to_list() == dates
     assert df["close"].to_list() == [1.0, 2.0]
+
+
+def test_save_bar_data_replaces_existing_bars(tmp_path: Path) -> None:
+    lab = AlphaLab(str(tmp_path))
+    dates = [datetime(2025, 1, day) for day in range(1, 5)]
+
+    def save(days: list[datetime], prices: list[float]) -> None:
+        lab.save_bar_data([
+            BarData(
+                symbol="A",
+                exchange=Exchange.SSE,
+                datetime=dt,
+                interval=Interval.DAILY,
+                close_price=price,
+                gateway_name="DB",
+            )
+            for dt, price in zip(days, prices, strict=True)
+        ])
+
+    # The stock splits 2:1 on day 4 and the vendor readjusts days 2 and 3.
+    save(dates[:3], [10.0, 10.2, 10.4])
+    save(dates[1:], [5.1, 5.2, 5.3])
+
+    df = pl.read_parquet(lab.daily_path / "A.SSE.parquet")
+    assert df["datetime"].to_list() == dates
+    assert df["close"].to_list() == [10.0, 5.1, 5.2, 5.3]

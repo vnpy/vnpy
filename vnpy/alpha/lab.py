@@ -93,7 +93,8 @@ class AlphaLab:
 
             new_df = pl.concat([old_df, new_df])
 
-            new_df = new_df.unique(subset=["datetime"])
+            # Keep the newly saved bar, prices may have been readjusted since the last download.
+            new_df = new_df.unique(subset=["datetime"], keep="last")
 
             new_df = new_df.sort("datetime")
 
