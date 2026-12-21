@@ -11,4 +11,4 @@ if [[ $EUID -eq 0 ]]; then
 fi
 
 # Install VeighNa
-"$python" -m pip install --only-binary=ta-lib . --index-url "$pypi_index"
+"$python" -m pip install --only-binary=ta-lib ".[gui]" --index-url "$pypi_index"

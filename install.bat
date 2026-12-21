@@ -11,4 +11,4 @@ IF NOT DEFINED pypi_index SET "pypi_index=https://pypi.vnpy.com"
 IF ERRORLEVEL 1 EXIT /B 1
 
 :: Install VeighNa
-"%python%" -m pip install --only-binary=ta-lib . --index-url "%pypi_index%"
+"%python%" -m pip install --only-binary=ta-lib ".[gui]" --index-url "%pypi_index%"
