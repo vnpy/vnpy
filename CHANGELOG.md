@@ -1,3 +1,45 @@
+# 4.6.0版本
+
+## 新增
+
+1. OrderType枚举增加TAL类型，支持盘后固定价格交易委托
+2. 新增FTShare数据服务接口模块vnpy_ftshare，支持国内期货及沪深京证券日线与1分钟K线下载
+3. vnpy_tqsdk增加天勤免费版账户查询K线数据支持
+4. 新增社区版核心概念、操作指南、教程、API参考及vnpy.alpha相关文档
+
+## 调整
+
+1. 最低Python版本要求升级至3.13，并增加Python 3.14支持
+2. 升级PySide6依赖范围至>=6.10.3,<7，升级ta-lib至>=0.6.8,<0.8并在Windows、Linux和macOS统一使用二进制wheel免编译安装
+3. 将桌面图形界面依赖拆入可选依赖vnpy[gui]，pip install vnpy默认支持无界面核心安装
+4. 优化vnpy.alpha的prepare_data多进程数据传递方式与工作进程数上限，避免按表达式重复序列化传输DataFrame
+5. 向量化vnpy.alpha的ts_argmax与ts_argmin算子，并分块计算以限制临时内存占用
+6. vnpy_ctp行情推送时间戳改为直接拆分日期与时间字段构造，替代datetime.strptime以降低回调耗时
+7. vnpy_portfoliostrategy组合回测引擎改为从回测起始日前独立加载初始化历史K线，不再占用正式回测区间
+8. vnpy_datarecorder补充声明对vnpy_spreadtrading的依赖，适配无界面核心安装
+9. 更新过时的示例脚本与说明文档
+
+## 修复
+
+1. 修复BarGenerator跨自然日切分分钟K线时的边界判断问题
+2. 修复get_digits处理科学计数法最小变动价位时遗漏尾数小数位的问题
+3. 修复Windows下使用pythonw运行时因sys.stdout为空导致日志初始化崩溃的问题
+4. 修复界面时间列TimeCell毫秒数不足三位时未补零的问题
+5. 修复参数优化OptimizationSetting因浮点累计误差丢失末尾取值的问题，同时保留整型参数类型与小步长精度
+6. 修复vnpy.alpha的quesval2阈值比较方向错误以及ts_decay_linear权重顺序颠倒的问题
+7. 修复vnpy.alpha的cs_scale因单个NaN导致整个截面失效，以及ts_cov在缺失配对数据或常量窗口下的计算问题
+8. 修复vnpy.alpha的process_replace_inf前视偏差，改为按截面均值替换；修复process_cs_rank_norm含缺失值时的归一化分母问题
+9. 修复vnpy.alpha通过register_functions注册的自定义算子在spawn多进程模式下不可见的问题
+10. 修复vnpy.alpha的AlphaLab停牌零值处理顺序导致的VWAP与价格归一化异常，并按时间排序消除首日停牌时的前视偏差
+11. 修复vnpy.alpha回测统计首日收益、最大回撤基准与单日回测标准差异常，以及绩效图表手续费重复扣除和首日缺失的问题
+12. 修复vnpy.alpha研究示例中的min_days参数名错误与Lasso示例误填缺失标签的问题，以及data_recorder示例日志输出报错
+13. vnpy_ctp按请求编号隔离持仓查询批次，修复空末包、错误回报及断线时的持仓缓存处理问题
+14. vnpy_ctastrategy修复策略初始化和启动抛出异常后的状态回退及界面按钮显示问题
+15. vnpy_algotrading分发行情时遍历算法快照，避免回调中启停算法引发迭代异常
+16. vnpy_scripttrader修复关闭引擎时未停止策略线程的问题，并限制等待超时与避免线程自等待
+17. vnpy_tqsdk修复K线查询截止时间过滤与未完结末根裁剪逻辑，并确保异常时关闭连接
+
+
 # 4.5.0版本
 
 ## 新增
