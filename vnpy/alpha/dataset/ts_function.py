@@ -354,7 +354,7 @@ def ts_decay_linear(feature: DataProxy, window: int) -> DataProxy:
     df: pl.DataFrame = feature.df.select(
         pl.col("datetime"),
         pl.col("vt_symbol"),
-        pl.col("data").rolling_map(lambda s: decay_func(s), window).over("vt_symbol")
+        pl.col("data").cast(pl.Float64).rolling_map(lambda s: decay_func(s), window).over("vt_symbol")
     )
     return DataProxy(df)
 
@@ -378,7 +378,8 @@ def _rolling_by_symbol(
     """
     Shared rolling helper for ts_mean / ts_std.
 
-    Mirrors Polars 1.26 rolling_map semantics with per-symbol NumPy windows.
+    Mirrors Polars 1.26 rolling_map semantics with per-symbol NumPy windows,
+    except that integer input is not cast back, so its mean keeps the fraction.
     Unsupported dtypes fall back to _rolling_map_fallback(min_samples=1).
     """
     source_df: pl.DataFrame = feature.df
@@ -459,13 +460,12 @@ def _rolling_by_symbol(
         result_values[row_index] = local_values
         result_null[row_index] = local_null
 
-    # Map null flags to Polars null and cast to the input dtype
+    # Map null flags to Polars null, results of integer input stay Float64
     if _is_integer_rolling_dtype(data_dtype):
         value_expr: pl.Expr = (
             pl.when(pl.col("roll_null") | pl.col("roll_value").is_nan())
             .then(pl.lit(None, dtype=pl.Float64))
             .otherwise(pl.col("roll_value"))
-            .cast(data_dtype)
         )
     else:
         if data_dtype == pl.Float32:
@@ -734,7 +734,7 @@ def _is_fast_rolling_dtype(dtype: pl.DataType) -> bool:
 
 
 def _is_integer_rolling_dtype(dtype: pl.DataType) -> bool:
-    """Return whether dtype needs integer cast-back semantics."""
+    """Return whether dtype is an integer type."""
     return dtype in {
         pl.Int32,
         pl.Int64,
