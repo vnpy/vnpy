@@ -71,7 +71,7 @@ class TestAlpha101:
 
     def test_alpha1(self, test_df: pl.DataFrame) -> None:
         """Test Alpha#1"""
-        expr = f"(cs_rank(ts_argmax(pow1(quesval(0, {returns_expr}, close, ts_std({returns_expr}, 20)), 2.0), 5)) - 0.5)"
+        expr = f"(cs_rank(ts_argmax(pow1(quesval(0, -1 * {returns_expr}, ts_std({returns_expr}, 20), close), 2.0), 5)) - 0.5)"
         result = calculate_by_expression(test_df, expr)
         assert "data" in result.columns
 
@@ -119,13 +119,13 @@ class TestAlpha101:
 
     def test_alpha9(self, test_df: pl.DataFrame) -> None:
         """Test Alpha#9"""
-        expr = "quesval(0, ts_min(ts_delta(close, 1), 5), ts_delta(close, 1), quesval(0, ts_max(ts_delta(close, 1), 5), (-1 * ts_delta(close, 1)), ts_delta(close, 1)))"
+        expr = "quesval(0, ts_min(ts_delta(close, 1), 5), ts_delta(close, 1), quesval(0, -1 * ts_max(ts_delta(close, 1), 5), ts_delta(close, 1), (-1 * ts_delta(close, 1))))"
         result = calculate_by_expression(test_df, expr)
         assert "data" in result.columns
 
     def test_alpha10(self, test_df: pl.DataFrame) -> None:
         """Test Alpha#10"""
-        expr = "cs_rank(quesval(0, ts_min(ts_delta(close, 1), 4), ts_delta(close, 1), quesval(0, ts_max(ts_delta(close, 1), 4), (-1 * ts_delta(close, 1)), ts_delta(close, 1))))"
+        expr = "cs_rank(quesval(0, ts_min(ts_delta(close, 1), 4), ts_delta(close, 1), quesval(0, -1 * ts_max(ts_delta(close, 1), 4), ts_delta(close, 1), (-1 * ts_delta(close, 1)))))"
         result = calculate_by_expression(test_df, expr)
         assert "data" in result.columns
 
@@ -191,7 +191,7 @@ class TestAlpha101:
 
     def test_alpha21(self, test_df: pl.DataFrame) -> None:
         """Test Alpha#21"""
-        expr = "quesval2((ts_mean(close, 8) + ts_std(close, 8)), ts_mean(close, 2), -1, quesval2(ts_mean(close, 2), (ts_mean(close, 8) - ts_std(close, 8)), 1, quesval(1, (volume / ts_mean(volume, 20)), 1, -1)))"
+        expr = "quesval2((ts_mean(close, 8) + ts_std(close, 8)), ts_mean(close, 2), -1, quesval2(ts_mean(close, 2), (ts_mean(close, 8) - ts_std(close, 8)), 1, quesval(-1, -1 * (volume / ts_mean(volume, 20)), -1, 1)))"
         result = calculate_by_expression(test_df, expr)
         assert "data" in result.columns
 
@@ -341,7 +341,7 @@ class TestAlpha101:
 
     def test_alpha46(self, test_df: pl.DataFrame) -> None:
         """Test Alpha#46"""
-        expr = "quesval(0.25, ((ts_delay(close, 20) - ts_delay(close, 10)) / 10 - (ts_delay(close, 10) - close) / 10), -1, quesval(0, ((ts_delay(close, 20) - ts_delay(close, 10)) / 10 - (ts_delay(close, 10) - close) / 10), (-1) * (close - ts_delay(close, 1)), 1))"
+        expr = "quesval(0.25, ((ts_delay(close, 20) - ts_delay(close, 10)) / 10 - (ts_delay(close, 10) - close) / 10), -1, quesval(0, -1 * ((ts_delay(close, 20) - ts_delay(close, 10)) / 10 - (ts_delay(close, 10) - close) / 10), 1, (-1) * (close - ts_delay(close, 1))))"
         result = calculate_by_expression(test_df, expr)
         assert "data" in result.columns
 
@@ -359,7 +359,7 @@ class TestAlpha101:
 
     def test_alpha49(self, test_df: pl.DataFrame) -> None:
         """Test Alpha#49"""
-        expr = "quesval(-0.1, ((ts_delay(close, 20) - ts_delay(close, 10)) / 10 - (ts_delay(close, 10) - close) / 10), (-1) * (close - ts_delay(close, 1)), 1)"
+        expr = "quesval(0.1, -1 * ((ts_delay(close, 20) - ts_delay(close, 10)) / 10 - (ts_delay(close, 10) - close) / 10), 1, (-1) * (close - ts_delay(close, 1)))"
         result = calculate_by_expression(test_df, expr)
         assert "data" in result.columns
 
@@ -371,7 +371,7 @@ class TestAlpha101:
 
     def test_alpha51(self, test_df: pl.DataFrame) -> None:
         """Test Alpha#51"""
-        expr = "quesval(-0.05, ((ts_delay(close, 20) - ts_delay(close, 10)) / 10 - (ts_delay(close, 10) - close) / 10), (-1) * (close - ts_delay(close, 1)), 1)"
+        expr = "quesval(0.05, -1 * ((ts_delay(close, 20) - ts_delay(close, 10)) / 10 - (ts_delay(close, 10) - close) / 10), 1, (-1) * (close - ts_delay(close, 1)))"
         result = calculate_by_expression(test_df, expr)
         assert "data" in result.columns
 
