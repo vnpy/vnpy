@@ -5,7 +5,6 @@
 1. OrderType枚举增加TAL类型，支持盘后固定价格交易委托
 2. 新增FTShare数据服务接口模块vnpy_ftshare，支持国内期货及沪深京证券日线与1分钟K线下载
 3. vnpy_tqsdk增加天勤免费版账户查询K线数据支持
-4. 新增社区版核心概念、操作指南、教程、API参考及vnpy.alpha相关文档
 
 ## 调整
 
@@ -17,7 +16,6 @@
 6. vnpy_ctp行情推送时间戳改为直接拆分日期与时间字段构造，替代datetime.strptime以降低回调耗时
 7. vnpy_portfoliostrategy组合回测引擎改为从回测起始日前独立加载初始化历史K线，不再占用正式回测区间
 8. vnpy_datarecorder补充声明对vnpy_spreadtrading的依赖，适配无界面核心安装
-9. 更新过时的示例脚本与说明文档
 
 ## 修复
 

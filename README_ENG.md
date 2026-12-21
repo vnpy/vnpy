@@ -7,7 +7,7 @@
 💬 Want to read this in **chinese** ? Go [**here**](README.md)
 
 <p align="center">
-    <img src ="https://img.shields.io/badge/version-4.5.0-blueviolet.svg"/>
+    <img src ="https://img.shields.io/badge/version-4.6.0-blueviolet.svg"/>
     <img src ="https://img.shields.io/badge/platform-windows|linux|macos-yellow.svg"/>
     <img src ="https://img.shields.io/badge/python-3.13|3.14-blue.svg" />
     <img src ="https://img.shields.io/github/actions/workflow/status/vnpy/vnpy/pythonapp.yml?branch=master"/>
@@ -47,6 +47,7 @@ On the tenth anniversary of VeighNa's release, version 4.0 officially introduces
     * Built-in rich factor feature expression calculation engine, enabling rapid one-click generation of training data
     * Supports registering custom expression functions, and provides common data processing functions such as missing-value filling, infinity replacement, time-series normalization, and feature removal
     * [Alpha 158](./vnpy/alpha/dataset/datasets/alpha_158.py): A collection of stock market features from Microsoft's Qlib project, covering multiple dimensions of quantitative factors including K-line patterns, price trends, and time-series volatility
+    * [Alpha 101](./vnpy/alpha/dataset/datasets/alpha_101.py): A quantitative factor feature collection based on WorldQuant 101 Formulaic Alphas
 
 * :bulb: **[model](./vnpy/alpha/model)**: Prediction Model Training
 
@@ -73,7 +74,9 @@ On the tenth anniversary of VeighNa's release, version 4.0 officially introduces
     * [download_data_xt](./examples/alpha_research/download_data_xt.ipynb): Download A-share index constituent historical changes and stock K-line data based on XtQuant data service
     * [research_workflow_lasso](./examples/alpha_research/research_workflow_lasso.ipynb): Quantitative research workflow based on Lasso regression model, demonstrating feature selection and prediction capability of linear models
     * [research_workflow_lgb](./examples/alpha_research/research_workflow_lgb.ipynb): Quantitative research workflow based on LightGBM gradient boosting tree, utilizing efficient ensemble learning methods for prediction
+    * [research_workflow_lgb_vwap](./examples/alpha_research/research_workflow_lgb_vwap.ipynb): Quantitative research workflow based on LightGBM model with VWAP execution mode
     * [research_workflow_mlp](./examples/alpha_research/research_workflow_mlp.ipynb): Quantitative research workflow based on multilayer perceptron neural network, demonstrating the application of deep learning in quantitative trading
+    * [research_workflow_alpha101](./examples/alpha_research/research_workflow_alpha101.ipynb): Quantitative research workflow based on the Alpha 101 factor feature set
 
 The design concept of the vnpy.alpha module was inspired by the [Qlib](https://github.com/microsoft/qlib) project, providing powerful AI quantitative capabilities while maintaining ease of use. We would like to express our sincere gratitude to the Qlib development team!
 
@@ -192,7 +195,7 @@ Modules marked with :arrow_up: have completed the upgrade compatibility testing 
     
         * :arrow_up: QuestDB ([questdb](https://www.github.com/vnpy/vnpy_questdb)): Open source high-performance columnar time-series database compatible with the PostgreSQL wire protocol and SQL queries, well suited for high-throughput ingestion and low-latency analytics
 
-        * DolphinDB ([dolphindb](https://www.github.com/vnpy/vnpy_dolphindb)): A high-performance distributed temporal database especially suitable for low latency or real-time tasks with high speed requirements
+        * :arrow_up: DolphinDB ([dolphindb](https://www.github.com/vnpy/vnpy_dolphindb)): A high-performance distributed temporal database especially suitable for low latency or real-time tasks with high speed requirements
         
         * :arrow_up: TDengine ([taos](https://www.github.com/vnpy/vnpy_taos)): Distributed, high-performance, SQL-supporting time-series database with built-in caching, stream computing, data subscription and other system functions that greatly reduce development and maintenance complexity
         
@@ -216,7 +219,7 @@ Modules marked with :arrow_up: have completed the upgrade compatibility testing 
 
     * :arrow_up: GoldMiner ([gm](https://www.github.com/vnpy/vnpy_gm)): Stocks
     
-    * :arrow_up: polygon ([polygon](https://www.github.com/vnpy/vnpy_polygon)): Stocks, futures, options
+    * :arrow_up: Massive ([massive](https://www.github.com/vnpy/vnpy_massive)): US stocks
 
     * :arrow_up: FTShare ([ftshare](https://www.github.com/vnpy/vnpy_ftshare)): Futures, stocks, ETFs, indices, convertible bonds
 
@@ -232,7 +235,7 @@ Note: The above description of functional features is based on the documentation
 
 ## Environment preparation
 
-* We recommend using the Python distribution [VeighNa Studio-4.4.0](https://download.vnpy.com/veighna_studio-4.4.0.exe), which is built with the latest version of VeighNa framework and VeighNa Station quantitative management platform, specifically created by the VeighNa team for quantitative trading. No manual installation required.
+* We recommend using the Python distribution [VeighNa Studio-4.6.0](https://download.vnpy.com/veighna_studio-4.6.0.exe), which is built with the latest version of VeighNa framework and VeighNa Station quantitative management platform, specifically created by the VeighNa team for quantitative trading. No manual installation required.
 * Supported system versions: Windows 11 or above / Windows Server 2022 or above / Ubuntu 22.04 LTS or above
 * Supported Python versions: Python 3.13 and 3.14 (64-bit), **Python 3.13 recommended**
 
