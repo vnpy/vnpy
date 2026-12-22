@@ -197,13 +197,19 @@ class BacktestingEngine:
             logger.info("成交记录为空，无法计算")
             return None
 
+        # Rebuild daily trade lists from the original fills on every calculation.
+        daily_result: PortfolioDailyResult
+        for daily_result in self.daily_results.values():
+            for contract_result in daily_result.contract_results.values():
+                contract_result.trades.clear()
+
         trade: TradeData
         for trade in self.trades.values():
             if not trade.datetime:
                 continue
 
             d: date = trade.datetime.date()
-            daily_result: PortfolioDailyResult = self.daily_results[d]
+            daily_result = self.daily_results[d]
             daily_result.add_trade(trade)
 
         pre_closes: dict[str, float] = {}
@@ -908,6 +914,9 @@ class ContractDailyResult:
 
         # Calculate trading profit and loss
         self.trade_count = len(self.trades)
+        self.trading_pnl = 0
+        self.turnover = 0
+        self.commission = 0
 
         trade: TradeData
         for trade in self.trades:
@@ -977,6 +986,15 @@ class PortfolioDailyResult:
         """Calculate profit and loss"""
         self.pre_closes = pre_closes
         self.start_poses = start_poses
+
+        # Reset portfolio totals before aggregating the contract results.
+        self.trade_count = 0
+        self.turnover = 0
+        self.commission = 0
+        self.trading_pnl = 0
+        self.holding_pnl = 0
+        self.total_pnl = 0
+        self.net_pnl = 0
 
         vt_symbol: str
         contract_result: ContractDailyResult
