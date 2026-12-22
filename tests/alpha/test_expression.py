@@ -120,3 +120,30 @@ def test_decay_linear_weights_latest_value_most() -> None:
     decayed: pl.DataFrame = calculate_by_expression(frame, "ts_decay_linear(close, 2)")
 
     assert_values(data_values(decayed), [None, 7 / 3, 13 / 3, None, 8 / 3, 6.0])
+
+
+def test_rolling_functions_keep_fractions_of_conditions() -> None:
+    frame: pl.DataFrame = sample_frame()
+
+    # close > 2 is 0, 1, 1 for A and 1, 0, 1 for B
+    averaged: pl.DataFrame = calculate_by_expression(frame, "ts_mean(close > 2, 3)")
+    deviated: pl.DataFrame = calculate_by_expression(frame, "ts_std(close > 2, 2)")
+    decayed: pl.DataFrame = calculate_by_expression(frame, "ts_decay_linear(close > 2, 2)")
+
+    assert_values(data_values(averaged), [0, 1 / 2, 2 / 3, 1, 1 / 2, 2 / 3])
+    assert_values(data_values(deviated), [0, 1 / 2, 0, 0, 1 / 2, 1 / 2])
+    assert_values(data_values(decayed), [None, 2 / 3, 1, None, 1 / 3, 2 / 3])
+
+
+def test_alpha158_count_features_are_fractions() -> None:
+    frame: pl.DataFrame = pl.DataFrame({
+        "datetime": [datetime(2024, 1, day) for day in range(1, 7)],
+        "vt_symbol": ["A"] * 6,
+        "close": [10.0, 11.0, 12.0, 11.0, 13.0, 14.0],
+    })
+
+    up: pl.DataFrame = calculate_by_expression(frame, "ts_mean(close > ts_delay(close, 1), 5)")
+    down: pl.DataFrame = calculate_by_expression(frame, "ts_mean(close < ts_delay(close, 1), 5)")
+
+    assert data_values(up)[-1] == pytest.approx(0.8)
+    assert data_values(down)[-1] == pytest.approx(0.2)
