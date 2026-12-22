@@ -37,17 +37,23 @@ bash install.sh python3.13 https://pypi.org/simple
 > 若是在虚拟机上运行，请把内存调至4G以上，否则会报错内存不足。
 
 
-## 启动VeighNa Trader
+## 安装业务模块与启动VeighNa Trader
 
-进入解压VeighNa源代码的目录下，在文件夹examples/veighna_trader中找到run.py文件。
-
-点击鼠标右键打开终端，输入如下命令即可启动VeighNa Trader：
+`install.sh`只安装VeighNa核心框架及桌面图形界面依赖（`vnpy[gui]`），不包含具体的交易接口、策略应用和数据库驱动（如仅需无界面运行，可直接执行`python3 -m pip install vnpy`）。源代码目录中的示例脚本`examples/veighna_trader/run.py`默认导入了`vnpy_ctp`、`vnpy_ctastrategy`、`vnpy_ctabacktester`和`vnpy_datamanager`，运行前请先安装所需插件及默认数据库驱动（以下命令请使用与安装脚本相同的Python解释器；若前面指定了`python3.13`，请将后续命令中的`python3`替换为`python3.13`）：
 
 ```bash
-python run.py 
+python3 -m pip install vnpy_ctp vnpy_ctastrategy vnpy_ctabacktester vnpy_datamanager vnpy_sqlite
 ```
 
-请注意run.py中包含了较多的启动加载项（交易接口和应用模块），请根据自己所用的操作系统以及实际的交易需求修改调整使用（若需加载接口，取消接口前注释符号即可）。
+如果不需要其中的某些模块，也可以直接编辑`examples/veighna_trader/run.py`注释对应的导入与加载语句。
+
+完成后，进入解压VeighNa源代码的目录下，在文件夹examples/veighna_trader中找到run.py文件，打开终端输入如下命令即可启动VeighNa Trader：
+
+```bash
+python3 run.py
+```
+
+请注意run.py中包含了较多的启动加载项（交易接口和应用模块），请根据自己所用的操作系统以及实际的交易需求修改调整使用（若需加载接口，取消接口前注释符号并先通过pip安装对应模块即可）。
 
 请注意部分接口不支持Ubuntu系统，请不要加载。连接接口介绍详见交易接口篇（可查看接口支持的操作系统）。
 

@@ -151,7 +151,7 @@ def send_notification(self, msg: str) -> None
 def sync_data(self) -> None
 ```
 
-- `load_bar`：加载最近`days`天的历史K线，并逐根推送给`callback`（默认为`self.on_bar`）。`use_database=False`时按交易接口、数据服务、本地数据库的顺序查询，设为`True`则直接从本地数据库读取。
+- `load_bar`：加载最近`days`天的历史K线，并逐根推送给`callback`（默认为`self.on_bar`）。`use_database=True`时直接从本地数据库读取；`use_database=False`时，若合约存在且交易接口支持历史数据（`contract.history_data=True`）则查询交易接口，否则查询已配置的数据服务，上述查询未返回数据时再回退至本地数据库。
 - `load_tick`：加载历史Tick数据并逐笔调用`self.on_tick`，用于Tick级别策略初始化。
 - `get_engine_type`：返回`EngineType.LIVE`或`EngineType.BACKTESTING`，用于区分实盘与回测环境。
 - `get_pricetick` / `get_size`：分别返回交易合约的最小价格跳动与合约乘数。

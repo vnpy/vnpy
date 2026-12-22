@@ -43,9 +43,9 @@
 
   * 顶点HTS（vnpy_hts）：ETF期权
 
-  * 恒生UFT（vnpy_uft）：期货、ETF期权
-
   * 易盛（vnpy_esunny）：期货、黄金TD
+
+  * 金仕达黄金（vnpy_ksgold）：黄金TD
 
   * 中泰XTP（vnpy_xtp）：A股、两融、ETF期权
 

@@ -1,6 +1,6 @@
 # 市场深度交易
 
-Veighna Elite Trader提供了市场深度交易支持（实时）。
+VeighNa Elite Trader提供了市场深度交易支持（实时）。
 
 
 ## 应用场景
@@ -10,7 +10,7 @@ Veighna Elite Trader提供了市场深度交易支持（实时）。
 
 ## 启动模块
 
-市场深度交易模块是Veighna Elite Trader自带的模块，无需启动之前通过【策略应用】标签页加载。
+市场深度交易模块是VeighNa Elite Trader自带的模块，无需启动之前通过【策略应用】标签页加载。
 
 启动登录VeighNa Elite Trader后，启动模块之前，请先连接交易接口。看到VeighNa Trader主界面【日志】栏输出“合约信息查询成功”之后再启动模块。
 

@@ -297,7 +297,7 @@ from elite_spreadtrading import (
 ```
 
 其中：
-* SpreadStrategyTemplate是Veighna Elite Trader提供的价差交易策略模板
+* SpreadStrategyTemplate是VeighNa Elite Trader提供的价差交易策略模板
 * SpreadAlgoTemplate是价差算法模板
 * AlgoType和AlgoOffset是用来配置算法交易模式的算法类型和算法开平选项
 * Parameter是储存策略参数的数据容器

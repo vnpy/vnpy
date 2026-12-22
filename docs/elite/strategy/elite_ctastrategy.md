@@ -380,9 +380,9 @@ from elite_ctastrategy import (
 ```
 
 其中：
-* EliteCtaTemplate是Veighna Elite Trader提供的CTA策略模板
-* HistoryManager是Veighna Elite Trader提供的储存历史数据的容器
-* Parameter是储存策略参数的数据容
+* EliteCtaTemplate是VeighNa Elite Trader提供的CTA策略模板
+* HistoryManager是VeighNa Elite Trader提供的储存历史数据的容器
+* Parameter是储存策略参数的数据容器
 * Variable是储存策略变量的数据容器
 * sma，wms，cross_over和cross_below都是内置的计算函数（完整计算函数列表可参考内置指标计算函数篇）
 * ndarray是给on_history函数中计算出来的结果做类型声明的类。

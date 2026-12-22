@@ -19,13 +19,13 @@
 python3 --version
 ```
 
-2. 安装VeighNa核心框架。pip会一并安装NumPy和TA-Lib，TA-Lib只使用预编译的wheel包，无需通过brew安装底层C库。
+2. 安装VeighNa核心框架。pip会一并安装NumPy和TA-Lib，TA-Lib只使用预编译的wheel包，无需通过brew安装底层C库。运行图形界面VeighNa Trader时，需要安装`[gui]`可选依赖（zsh中需使用双引号避免方括号被解析）：
 
 ```bash
-python3 -m pip install --only-binary=ta-lib vnpy
+python3 -m pip install --only-binary=ta-lib "vnpy[gui]"
 ```
 
-如果已下载VeighNa源代码，也可以在解压后的源代码目录运行`bash install_osx.sh`。脚本默认使用`python3`和`https://pypi.vnpy.com`。若镜像缺少匹配的wheel包，可以运行`bash install_osx.sh python3 https://pypi.org/simple`。
+如果仅在无图形界面的服务器或脚本环境中运行，只需执行`python3 -m pip install --only-binary=ta-lib vnpy`。如果已下载VeighNa源代码，也可以在解压后的源代码目录运行`bash install_osx.sh`（该脚本会自动安装桌面依赖）。脚本默认使用`python3`和`https://pypi.vnpy.com`。若镜像缺少匹配的wheel包，可以运行`bash install_osx.sh python3 https://pypi.org/simple`。
 
 3. 安装米筐RQData客户端，注意这里使用的是米筐PyPI源：
 

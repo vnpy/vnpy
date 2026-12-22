@@ -24,7 +24,7 @@
 
 在[VeighNa官网](https://www.vnpy.com/)可以下载VeighNa Studio安装包。
 
-下载完成后，双击安装包进入VeighNa Studio 4.5.0安装程序（推荐点击右键，选择【使用管理员身份运行】进行安装）。
+下载完成后，双击安装包进入VeighNa Studio 4.5.0安装程序（当前官网Windows安装包对应版本为4.5.0；推荐点击右键，选择【使用管理员身份运行】进行安装）。
 
 首先进入欢迎页面【欢迎使用 VeighNa Studio 4.5.0 安装程序】，如下图所示：
 
@@ -108,18 +108,24 @@ examples.run()
 
 如果某一步安装过程中发生错误，请截取保存命令行中的报错信息（**注意优先保存底部的报错内容**），前往VeighNa社区论坛发帖提问寻求帮助。
 
-### 启动VeighNa Trader
+### 安装业务模块与启动VeighNa Trader
 
-启动命令行工具，进入解压VeighNa源代码的目录下，在文件夹examples/veighna_trader中找到run.py文件。
-
-输入如下命令即可启动VeighNa Trader：
+`install.bat`只安装VeighNa核心框架及桌面图形界面依赖（`vnpy[gui]`），不包含具体的交易接口、策略应用和数据库驱动。源代码目录中的示例脚本`examples/veighna_trader/run.py`默认导入了`vnpy_ctp`、`vnpy_ctastrategy`、`vnpy_ctabacktester`和`vnpy_datamanager`，运行前请先按需安装所需插件及默认数据库驱动：
 
 ```bash
-python run.py 
+python -m pip install vnpy_ctp vnpy_ctastrategy vnpy_ctabacktester vnpy_datamanager vnpy_sqlite
 ```
 
-请注意run.py中包含了较多的启动加载项（交易接口和应用模块），请根据自己所用的操作系统以及实际的交易需求修改调整使用（若需加载接口，取消接口前注释符号即可）。
+如果不需要其中的某些模块，也可以直接编辑`examples/veighna_trader/run.py`注释对应的导入与加载语句。
+
+完成后，启动命令行工具，进入解压VeighNa源代码的目录下，在文件夹examples/veighna_trader中找到run.py文件，输入如下命令即可启动VeighNa Trader：
+
+```bash
+python run.py
+```
+
+请注意run.py中包含了较多的启动加载项（交易接口和应用模块），请根据自己所用的操作系统以及实际的交易需求修改调整使用（若需加载接口，取消接口前注释符号并先通过pip安装对应模块即可）。
 
 连接接口介绍详见交易接口篇。
 
-> 如果启动时出现一些库版本不兼容的情况，可根据提示对这些库重新pip安装。
+> 如果仅在无图形界面的服务器或脚本环境中运行，只需执行`python -m pip install vnpy`并按需安装插件模块。如果启动时出现一些库版本不兼容的情况，可根据提示对这些库重新pip安装。

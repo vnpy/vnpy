@@ -252,6 +252,9 @@ VeighNa Trader提供了微信消息通知功能。用户完成微信绑定后，
 - [TQSDK]
 - [Wind]
 - [iFinD]
+- [GM]
+- [Massive]
+- [FTShare]
 - [Tinysoft]
 
 [XT]:https://github.com/vnpy/vnpy_xt
@@ -261,9 +264,12 @@ VeighNa Trader提供了微信消息通知功能。用户完成微信绑定后，
 [TQSDK]: https://github.com/vnpy/vnpy_tqsdk
 [Wind]:https://github.com/vnpy/vnpy_wind
 [iFinD]: https://github.com/vnpy/vnpy_ifind
+[GM]: https://github.com/vnpy/vnpy_gm
+[Massive]: https://github.com/vnpy/vnpy_massive
+[FTShare]: https://github.com/vnpy/vnpy_ftshare
 [Tinysoft]: https://github.com/vnpy/vnpy_tinysoft
 
 
 ### 数据库
 
-以database为前缀的参数用于配置数据库服务。目前，VeighNa支持SQLite、MySQL、PostgreSQL、MongoDB、QuestDB和TDengine六种数据库。具体配置方法详见项目文档的数据库配置部分。
+以database为前缀的参数用于配置数据库服务。目前，VeighNa支持SQLite、MySQL、PostgreSQL、MongoDB、QuestDB、DolphinDB和TDengine七种数据库。具体配置方法详见项目文档的数据库配置部分。

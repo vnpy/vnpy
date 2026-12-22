@@ -72,6 +72,7 @@
 | `OrderType.FOK` | `"FOK"` | Fill or Kill（全部立即成交否则全部撤销） |
 | `OrderType.RFQ` | `"询价"` | 询价请求 |
 | `OrderType.ETF` | `"ETF"` | ETF申赎 |
+| `OrderType.TAL` | `"盘后"` | 盘后定价委托 |
 
 ---
 

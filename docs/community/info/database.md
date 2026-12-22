@@ -1,6 +1,6 @@
 # 数据库
 
-VeighNa Trader目前支持以下六种数据库：
+VeighNa Trader目前支持以下七种数据库：
 
 ## SQL类数据库简介
 
@@ -167,6 +167,34 @@ QuestDB配置示例如下所示：
 |database.database  | qdb |
 |database.user      | admin |
 |database.password  | quest |
+
+### DolphinDB
+
+DolphinDB是一款高性能分布式时序数据库，适用于对读写速度要求较高的低延迟或实时分析场景（需要使用DolphinDB 3.0以上版本）。
+
+#### DolphinDB配置字段
+
+DolphinDB在VeighNa Trader中配置时，需要填写以下字段信息：
+
+| 字段名            | 值 | 是否必填 |
+|---------          |---- | ---- |
+|database.name      | "dolphindb" | 必填 |
+|database.host      | 地址 | 必填 |
+|database.port      | 端口 | 必填 |
+|database.database  | 数据库名 | 必填 |
+|database.user      | 用户名 | 必填 |
+|database.password  | 密码 | 必填 |
+
+DolphinDB配置示例如下所示：
+
+| 字段名            | 值 |
+|---------          |----  |
+|database.name      | dolphindb |
+|database.host      | localhost |
+|database.port      | 8848 |
+|database.database  | vnpy |
+|database.user      | admin |
+|database.password  | 123456 |
 
 ### TDengine
 

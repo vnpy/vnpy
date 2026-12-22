@@ -237,7 +237,7 @@ class BollChannelStrategy(CtaTemplate):
 
 ## 其他常用参数与辅助方法
 
-- 加载历史数据：`load_bar(days, interval=Interval.MINUTE, callback=None, use_database=False)`加载最近`days`天的历史K线并推送给`callback`（默认`self.on_bar`）；`use_database=False`时依次尝试交易接口、数据服务、本地数据库，设为`True`则直接读取本地数据库。Tick级策略改用`load_tick(days)`。
+- 加载历史数据：`load_bar(days, interval=Interval.MINUTE, callback=None, use_database=False)`加载最近`days`天的历史K线并推送给`callback`（默认`self.on_bar`）；`use_database=True`时直接读取本地数据库，`use_database=False`时若合约存在且交易接口支持历史数据（`contract.history_data=True`）则查询交易接口，否则查询已配置的数据服务，上述查询无结果时再回退读取本地数据库。Tick级策略改用`load_tick(days)`。
 - 环境与通知：`get_pricetick()`、`get_size()`、`get_engine_type()`分别查询最小变动价位、合约乘数以及当前处于实盘还是回测；`send_notification(msg)`（兼容`send_email`）通过全局配置的邮箱或微信推送通知（需`inited`为`True`）。完整方法签名见[CTA策略模板API参考](../api_reference/cta_template.md)。
 
 ---

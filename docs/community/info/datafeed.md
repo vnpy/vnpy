@@ -41,33 +41,56 @@ MultiCharts是由艾杨软件推出的专业程序化交易软件，通过vnpy_m
 ## TuShare
 
 TuShare是国内知名的开源Python金融数据接口项目，由大神Jimmy团队长期开发维护，除了行情数据外还提供许多另类数据：
-- 项目地址：[vnpy_tushare](https://www.github.com/vnpy/vnpy_tushare)
-- 数据分类：股票、期货
-- 数据周期：日线、分钟线（盘后更新）
+- 项目地址：[vnpy_tushare](https://github.com/vnpy/vnpy_tushare)
+- 数据分类：股票、期货、基金、指数
+- 数据周期：日线、小时线、分钟线（盘后更新）
 - 注册申请：[Tushare大数据社区](https://tushare.pro/)
 
 
 ## TQSDK
-天勤TQSDK是由信易科技推出的Python程序化交易解决方案，提供当前可交易合约上市以来的历史数据获取：
+天勤TQSDK是由信易科技推出的Python程序化交易解决方案，支持期货及沪深股票历史K线查询（专业版可按起止时间下载，免费版限最近10000根K线）：
 - 项目地址：[vnpy_tqsdk](https://github.com/vnpy/vnpy_tqsdk)
-- 数据分类：期货
-- 数据周期：分钟线（实时更新）
+- 数据分类：期货、股票
+- 数据周期：日线、小时线、分钟线（实时更新）
 - 注册申请：[天勤量化-信易科技(shinnytech.com)](https://www.shinnytech.com/tianqin)
 
 
 ## Wind
 万得Wind对于在国内金融机构工作的从业者来说，已经是工作中的标准配置，不管是股票、债券还是商品市场的数据，Wind可以说是应有尽有：
 - 项目地址：[vnpy_wind](https://github.com/vnpy/vnpy_wind)
-- 数据分类：期货
-- 数据周期：分钟线（实时更新）
-- 注册申请：[Wind金融终端](https://www.wind.com.cn/newsite/wft.html)
+- 数据分类：股票、期货（其余品种视Wind终端权限与交易所映射而定）
+- 数据周期：日线、小时线、分钟线
+- 官方网站：[万得Wind](https://www.wind.com.cn/)
 
 ## iFinD
 同花顺iFinD是同花顺公司推出的面向专业机构用户的金融数据终端，且在过去几年中的市场占有率快速上升：
 - 项目地址：[vnpy_ifind](https://github.com/vnpy/vnpy_ifind)
-- 数据分类：期货
-- 数据周期：分钟线（实时更新）
+- 数据分类：期货、期货期权、股票、ETF期权
+- 数据周期：日线、小时线、分钟线（盘后更新）
 - 注册申请：[iFinD金融数据终端](http://www.51ifind.com/)
+
+## 掘金（GM）
+掘金数据服务对接掘金量化终端，提供国内股票历史行情查询：
+- 项目地址：[vnpy_gm](https://github.com/vnpy/vnpy_gm)
+- 数据分类：股票
+- 数据周期：日线、小时线、分钟线、TICK
+- 配置说明：`datafeed.name`填写`gm`，`datafeed.password`填写掘金量化终端【系统设置】-【密钥管理】获取的token，使用时请保持掘金量化终端连接
+- 官方网站：[掘金量化](https://www.myquant.cn/)
+
+## Massive
+Massive数据服务基于Massive REST API，提供美股市场历史K线数据查询：
+- 项目地址：[vnpy_massive](https://github.com/vnpy/vnpy_massive)
+- 数据分类：美股（股票、指数、期权）
+- 数据周期：日线、小时线、分钟线
+- 配置说明：`datafeed.name`填写`massive`，`datafeed.password`填写API Key
+- 官方网站：[Massive](https://massive.com/)
+
+## FTShare
+FTShare数据服务支持国内期货及沪深京证券市场的历史K线数据查询：
+- 项目地址：[vnpy_ftshare](https://github.com/vnpy/vnpy_ftshare)
+- 数据分类：期货、股票、ETF、指数、可转债
+- 数据周期：日线、分钟线
+- 配置说明：`datafeed.name`填写`ftshare`，`datafeed.password`填写API Key
 
 ## Tinysoft
 作为国内老牌金融数据公司的天软，其核心产品【天软.NET金融分析平台】（简称TinySoft），在券商研究所和自营领域积累了大量用户。翻看券商的金融工程研报时，经常会发现图表的备注信息中写有“以上数据来自天软”的数据来源说明：
