@@ -102,18 +102,30 @@ def process_replace_inf(df: pl.DataFrame) -> pl.DataFrame:
     return df
 
 
+def _get_fit_data(
+    df: pl.DataFrame,
+    fit_start_time: datetime | str | None,
+    fit_end_time: datetime | str | None
+) -> pl.DataFrame:
+    """Select the inclusive fit window without restricting the rows to transform."""
+    filters: list[pl.Expr] = []
+    if fit_start_time is not None:
+        filters.append(pl.col("datetime") >= to_datetime(fit_start_time))
+    if fit_end_time is not None:
+        filters.append(pl.col("datetime") <= to_datetime(fit_end_time))
+
+    if filters:
+        df = df.filter(*filters)
+    return df.fill_nan(None)
+
+
 def process_ts_norm(
     df: pl.DataFrame,
     fit_start_time: datetime | str | None = None,
     fit_end_time: datetime | str | None = None
 ) -> pl.DataFrame:
     """Time-series normalization"""
-    _df: pl.DataFrame = df.fill_nan(None)
-
-    if fit_start_time and fit_end_time:
-        fit_start_time = to_datetime(fit_start_time)
-        fit_end_time = to_datetime(fit_end_time)
-        _df = _df.filter((pl.col("datetime") >= fit_start_time) & (pl.col("datetime") <= fit_end_time))
+    _df: pl.DataFrame = _get_fit_data(df, fit_start_time, fit_end_time)
 
     name: str
     for name in df.columns[2:]:
@@ -162,12 +174,7 @@ def process_robust_zscore_norm(
     clip_outlier: bool = True
 ) -> pl.DataFrame:
     """Robust Z-Score normalization"""
-    _df: pl.DataFrame = df.fill_nan(None)
-
-    if fit_start_time and fit_end_time:
-        fit_start_time = to_datetime(fit_start_time)
-        fit_end_time = to_datetime(fit_end_time)
-        _df = _df.filter((pl.col("datetime") >= fit_start_time) & (pl.col("datetime") <= fit_end_time))
+    _df: pl.DataFrame = _get_fit_data(df, fit_start_time, fit_end_time)
 
     cols: list[str] = df.columns[2:-1]
     X: np.ndarray = _df.select(cols).to_numpy()
