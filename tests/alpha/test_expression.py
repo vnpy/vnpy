@@ -60,6 +60,27 @@ def test_delay_mean_and_rank_on_tiny_frame() -> None:
     assert_values(data_values(ranked), [0.5, 1.0, 0.5, 1.0, 0.5, 1.0])
 
 
+@pytest.mark.parametrize("dtype", [pl.Int16, pl.Int64, pl.UInt32])
+def test_ts_rank_keeps_fractional_ranks_for_integer_volume(dtype: type[pl.DataType]) -> None:
+    frame: pl.DataFrame = sample_frame().with_columns(
+        pl.Series("volume", [30, 10, 20, 20, 10, 10], dtype=dtype)
+    )
+
+    ranked: pl.DataFrame = calculate_by_expression(frame, "ts_rank(volume, 3)")
+
+    assert_values(data_values(ranked), [None, None, 2 / 3, None, None, 0.5])
+
+
+def test_ts_rank_compares_large_volumes_before_returning_float_ranks() -> None:
+    frame: pl.DataFrame = sample_frame().head(3).with_columns(
+        pl.Series("volume", [2**53 + 1, 2**53 + 2, 2**53])
+    )
+
+    ranked: pl.DataFrame = calculate_by_expression(frame, "ts_rank(volume, 3)")
+
+    assert_values(data_values(ranked), [None, None, 1 / 3])
+
+
 def test_argmax_and_argmin_skip_nan_like_polars() -> None:
     nan: float = float("nan")
     a_close: list[float | None] = [1.0, 3.0, nan, 3.0, 2.0, nan, nan, nan, -math.inf, 5.0]
