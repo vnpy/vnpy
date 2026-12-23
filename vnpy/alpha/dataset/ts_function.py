@@ -72,6 +72,7 @@ def ts_rank(feature: DataProxy, window: int) -> DataProxy:
         window=window,
         reduce_slice=_reduce_rank_slice,
         reduce_axis=_reduce_rank_axis,
+        fractional=True,
     )
 
 
@@ -497,6 +498,7 @@ def _rolling_full_window_by_symbol(
     window: int,
     reduce_slice: Callable[[pl.Series], float],
     reduce_axis: Callable[[np.ndarray], np.ndarray] | None = None,
+    fractional: bool = False,
 ) -> DataProxy:
     """
     Full-window per-symbol helper for rank / argmax / argmin.
@@ -505,12 +507,16 @@ def _rolling_full_window_by_symbol(
     Does not change mean/std helper semantics.
     """
     source_df: pl.DataFrame = feature.df
-    if source_df.height == 0:
-        return DataProxy(source_df.select(["datetime", "vt_symbol", "data"]))
-
     data_dtype: pl.DataType = source_df["data"].dtype
-    # Fall back to rolling_map when the dtype is unsupported
-    if not _is_fast_rolling_dtype(data_dtype):
+    # Compare integer values exactly, but do not truncate percentile ranks.
+    integer_rank: bool = fractional and (
+        _is_integer_rolling_dtype(data_dtype) or data_dtype in {pl.Int8, pl.Int16, pl.UInt8, pl.UInt16}
+    )
+    result_dtype: pl.DataType | type[pl.Float64] = pl.Float64 if integer_rank else data_dtype
+    if source_df.height == 0:
+        return DataProxy(source_df.select("datetime", "vt_symbol", pl.col("data").cast(result_dtype)))
+
+    if not _is_fast_rolling_dtype(data_dtype) and not integer_rank:
         return _rolling_map_fallback(
             feature=feature,
             window=window,
@@ -563,12 +569,12 @@ def _rolling_full_window_by_symbol(
         result_values[row_index] = local_values
         result_null[row_index] = local_null
 
-    # Map null flags to Polars null and cast to the input dtype
+    # Map null flags to Polars null and cast to the result dtype
     value_expr: pl.Expr = (
         pl.when(pl.col("roll_null"))
         .then(pl.lit(None, dtype=pl.Float64))
         .otherwise(pl.col("roll_value"))
-        .cast(data_dtype)
+        .cast(result_dtype)
     )
     result_df: pl.DataFrame = source_df.select(["datetime", "vt_symbol"]).with_columns(
         pl.Series("roll_value", result_values),
