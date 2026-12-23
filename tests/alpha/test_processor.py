@@ -1,9 +1,12 @@
+from collections.abc import Callable
 from datetime import datetime
 from functools import partial
 
 import numpy as np
 import pandas as pd
 import polars as pl
+import pytest
+from polars.testing import assert_frame_equal
 
 from vnpy.alpha.dataset.processor import (
     process_cs_norm,
@@ -11,6 +14,8 @@ from vnpy.alpha.dataset.processor import (
     process_drop_na,
     process_fill_na,
     process_replace_inf,
+    process_robust_zscore_norm,
+    process_ts_norm,
 )
 from vnpy.alpha.dataset.template import AlphaDataset
 
@@ -159,3 +164,25 @@ def test_drop_na_after_cs_zscore_removes_constant_cross_section() -> None:
 
     assert cleaned["datetime"].to_list() == [datetime(2025, 1, 2), datetime(2025, 1, 2)]
     assert np.all(np.isfinite(cleaned["label"].to_numpy()))
+
+
+@pytest.mark.parametrize("normalize", [process_ts_norm, process_robust_zscore_norm])
+def test_fit_end_excludes_future_values(normalize: Callable[..., pl.DataFrame]) -> None:
+    """Appending future observations must not change the normalized training rows."""
+    df = make_panel({"a": [1.0, 3.0, 101.0]})
+
+    result = normalize(df, fit_end_time="20250103")
+
+    assert result.height == df.height
+    assert_frame_equal(result.head(2), normalize(df.head(2)))
+
+
+@pytest.mark.parametrize("normalize", [process_ts_norm, process_robust_zscore_norm])
+def test_fit_start_excludes_earlier_values(normalize: Callable[..., pl.DataFrame]) -> None:
+    """Only observations from the inclusive start date should enter the fit."""
+    df = make_panel({"a": [101.0, 1.0, 3.0]})
+
+    result = normalize(df, fit_start_time=DATES[1])
+
+    assert result.height == df.height
+    assert_frame_equal(result.tail(2), normalize(df.tail(2)))
