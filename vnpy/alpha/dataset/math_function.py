@@ -61,11 +61,11 @@ def abs(feature: DataProxy) -> DataProxy:
 
 
 def sign(feature: DataProxy) -> DataProxy:
-    """Calculate the sign of the feature"""
+    """Calculate the sign of the feature (missing values stay missing)"""
     df: pl.DataFrame = feature.df.select(
         pl.col("datetime"),
         pl.col("vt_symbol"),
-        pl.when(pl.col("data") > 0).then(1).when(pl.col("data") < 0).then(-1).otherwise(0).alias("data")
+        pl.col("data").sign().alias("data")
     )
     return DataProxy(df)
 
