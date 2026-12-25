@@ -10,6 +10,27 @@ from vnpy.trader.constant import Exchange, Interval
 from vnpy.trader.object import BarData
 
 
+def test_save_component_data_refreshes_cached_membership(tmp_path: Path) -> None:
+    """A cached date range must reflect both corrections and newly added dates."""
+    lab = AlphaLab(str(tmp_path))
+    index = "000300.SSE"
+    start = datetime(2025, 1, 2)
+    end = datetime(2025, 1, 3)
+    lab.save_component_data(index, {"2025-01-02": ["A.SSE"]})
+    assert lab.load_component_symbols(index, start, end) == ["A.SSE"]
+
+    lab.save_component_data(index, {
+        "2025-01-02": ["B.SSE"],
+        "2025-01-03": ["B.SSE", "C.SSE"],
+    })
+
+    assert lab.load_component_filters(index, start, end) == {
+        "B.SSE": [(start, end)],
+        "C.SSE": [(end, end)],
+    }
+    assert set(lab.load_component_symbols(index, start, end)) == {"B.SSE", "C.SSE"}
+
+
 def test_load_bar_df_suspended_days(tmp_path: Path) -> None:
     lab = AlphaLab(str(tmp_path))
     dates = [datetime(2025, 1, day) for day in range(1, 5)]

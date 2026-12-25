@@ -258,6 +258,8 @@ class AlphaLab:
         with shelve.open(str(file_path)) as db:
             db.update(index_components)
 
+        self.load_component_data.cache_clear()
+
     @lru_cache      # noqa
     def load_component_data(
         self,
