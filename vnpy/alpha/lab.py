@@ -325,35 +325,21 @@ class AlphaLab:
         # Initialize component duration dictionary
         component_filters: dict[str, list[tuple[datetime, datetime]]] = defaultdict(list)
 
-        # Get all component symbols
-        all_symbols: set[str] = set()
-        vt_symbols: list[str]
-        for vt_symbols in index_components.values():
-            all_symbols.update(vt_symbols)
-
-        # Iterate through each component to identify its duration in the index
+        active_since: dict[str, datetime] = {}
         vt_symbol: str
-        for vt_symbol in all_symbols:
-            period_start: datetime | None = None
-            period_end: datetime | None = None
+        trading_date: datetime
+        for i, trading_date in enumerate(trading_dates):
+            members: set[str] = set(index_components[trading_date])
 
-            # Iterate through each trading day to identify continuous holding periods
-            trading_date: datetime
-            for trading_date in trading_dates:
-                if vt_symbol in index_components[trading_date]:
-                    if period_start is None:
-                        period_start = trading_date
+            # A period ends on the previous recorded day, even across holidays.
+            for vt_symbol in active_since.keys() - members:
+                component_filters[vt_symbol].append((active_since.pop(vt_symbol), trading_dates[i - 1]))
 
-                    period_end = trading_date
-                else:
-                    if period_start and period_end:
-                        component_filters[vt_symbol].append((period_start, period_end))
-                        period_start = None
-                        period_end = None
+            for vt_symbol in members:
+                active_since.setdefault(vt_symbol, trading_date)
 
-            # Handle the last holding period
-            if period_start and period_end:
-                component_filters[vt_symbol].append((period_start, period_end))
+        for vt_symbol, start_date in active_since.items():
+            component_filters[vt_symbol].append((start_date, trading_dates[-1]))
 
         return component_filters
 

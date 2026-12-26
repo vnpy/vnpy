@@ -10,6 +10,31 @@ from vnpy.trader.constant import Exchange, Interval
 from vnpy.trader.object import BarData
 
 
+def test_component_filters_follow_recorded_trading_days(tmp_path: Path) -> None:
+    """Keep a weekend contiguous but close periods on an empty membership day."""
+    lab = AlphaLab(str(tmp_path))
+    index = "INDEX.SSE"
+    friday, monday, tuesday, wednesday = (datetime(2025, 1, day) for day in (3, 6, 7, 8))
+    lab.save_component_data(index, {
+        "2025-01-08": ["A.SSE"],
+        "2025-01-03": ["A.SSE", "B.SSE"],
+        "2025-01-06": ["A.SSE", "A.SSE", "C.SSE"],
+        "2025-01-07": [],
+    })
+
+    assert lab.load_component_filters(index, friday, wednesday) == {
+        "A.SSE": [(friday, monday), (wednesday, wednesday)],
+        "B.SSE": [(friday, friday)],
+        "C.SSE": [(monday, monday)],
+    }
+    assert lab.load_component_filters(index, monday, tuesday) == {
+        "A.SSE": [(monday, monday)],
+        "C.SSE": [(monday, monday)],
+    }
+    assert lab.load_component_filters(index, "2025-01-09", "2025-01-10") == {}
+    assert lab.load_component_data(index, friday, wednesday)[monday] == ["A.SSE", "A.SSE", "C.SSE"]
+
+
 def test_load_bar_df_suspended_days(tmp_path: Path) -> None:
     lab = AlphaLab(str(tmp_path))
     dates = [datetime(2025, 1, day) for day in range(1, 5)]
