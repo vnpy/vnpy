@@ -5,9 +5,9 @@ Brute-force and genetic algorithm parameter optimization.
 from collections.abc import Callable
 from decimal import Decimal
 from itertools import product
-from math import floor
+from math import floor, prod
 from concurrent.futures import ProcessPoolExecutor
-from random import random, choice
+from random import random, randrange
 from time import perf_counter
 from multiprocessing import get_context
 from multiprocessing.context import BaseContext
@@ -106,7 +106,7 @@ def check_optimization_setting(
     """
     Return whether the setting has combinations and a target name.
     """
-    if not optimization_setting.generate_settings():
+    if not all(optimization_setting.params.values()):
         output(_("优化参数组合为空，请检查"))
         return False
 
@@ -166,15 +166,21 @@ def run_ga_optimization(
     output: OUTPUT_FUNC = print,
 ) -> list[tuple]:
     """Run genetic algorithm optimization"""
-    # Define functions for generate parameter randomly
-    settings: list[dict] = optimization_setting.generate_settings()
-    parameter_tuples: list[list[tuple]] = [list(d.items()) for d in settings]
+    params = optimization_setting.params
+    total_size: int = prod(len(values) for values in params.values())
 
     def generate_parameter() -> list:
         """
         Choose one parameter combination at random.
         """
-        return choice(parameter_tuples)
+        # Decode a single draw in itertools.product order to preserve seeded runs.
+        index = randrange(total_size)
+        parameters: list[tuple] = []
+        for name, values in reversed(params.items()):
+            index, offset = divmod(index, len(values))
+            parameters.append((name, values[offset]))
+        parameters.reverse()
+        return parameters
 
     def mutate_individual(individual: list, indpb: float) -> tuple:
         """
@@ -222,7 +228,6 @@ def run_ga_optimization(
         if mutpb is None:
             mutpb = 1.0 - cxpb
 
-        total_size: int = len(parameter_tuples)
         pop: list = toolbox.population(pop_size)
 
         # Run ga optimization
