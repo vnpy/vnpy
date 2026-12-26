@@ -3,8 +3,9 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 import polars as pl
+import pytest
 
-from vnpy.alpha.dataset.cs_function import cs_rank, cs_scale
+from vnpy.alpha.dataset.cs_function import cs_mean, cs_rank, cs_scale, cs_std, cs_sum
 from vnpy.alpha.dataset.utility import DataProxy
 
 
@@ -70,3 +71,24 @@ def test_cs_scale_keeps_missing_values_when_the_sum_is_zero() -> None:
     actual = cs_scale(make_proxy(df)).df
 
     assert actual["data"].to_list() == [0.0, None, 0.0]
+
+
+@pytest.mark.parametrize(
+    ("function", "expected"),
+    [(cs_mean, 1.0), (cs_std, np.sqrt(8.0)), (cs_sum, 2.0)],
+)
+def test_cs_aggregations_skip_nan_values(function, expected: float) -> None:
+    """A NaN signal must not invalidate its whole cross section."""
+    df = make_cross_section_df([3.0, np.nan, None, -1.0])
+    actual = function(make_proxy(df)).df
+
+    np.testing.assert_allclose(actual["data"].to_numpy(), [expected] * 4)
+
+
+@pytest.mark.parametrize("function", [cs_mean, cs_std, cs_sum])
+def test_cs_aggregations_stay_missing_without_values(function) -> None:
+    """A cross section with no values has no aggregate."""
+    df = make_cross_section_df([np.nan, None])
+    actual = function(make_proxy(df)).df
+
+    assert actual["data"].to_list() == [None, None]

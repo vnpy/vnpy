@@ -29,7 +29,7 @@ def cs_mean(feature: DataProxy) -> DataProxy:
     df: pl.DataFrame = feature.df.select(
         pl.col("datetime"),
         pl.col("vt_symbol"),
-        pl.col("data").mean().over("datetime")
+        pl.col("data").fill_nan(None).mean().over("datetime")
     )
     return DataProxy(df)
 
@@ -39,17 +39,21 @@ def cs_std(feature: DataProxy) -> DataProxy:
     df: pl.DataFrame = feature.df.select(
         pl.col("datetime"),
         pl.col("vt_symbol"),
-        pl.col("data").std().over("datetime")
+        pl.col("data").fill_nan(None).std().over("datetime")
     )
     return DataProxy(df)
 
 
 def cs_sum(feature: DataProxy) -> DataProxy:
-    """Calculate cross-sectional sum"""
+    """Calculate cross-sectional sum of non-missing values"""
+    data: pl.Expr = pl.col("data").fill_nan(None)
     df: pl.DataFrame = feature.df.select(
         pl.col("datetime"),
         pl.col("vt_symbol"),
-        pl.col("data").sum().over("datetime")
+        # Polars sums an all-null group to 0, which would look like a real signal.
+        pl.when(data.count().over("datetime") > 0)
+        .then(data.sum().over("datetime"))
+        .alias("data")
     )
     return DataProxy(df)
 
