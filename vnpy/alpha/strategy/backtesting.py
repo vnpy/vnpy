@@ -669,17 +669,21 @@ class BacktestingEngine:
         """Match limit orders"""
         order: OrderData
         for order in list(self.active_limit_orders.values()):
+            # Push order status update for unfilled orders
+            if order.status == Status.SUBMITTING:
+                order.status = Status.NOTTRADED
+                self.strategy.update_order(order)
+
+            # A strategy callback may have cancelled this order since the snapshot.
+            if not order.is_active():
+                continue
+
             bar: BarData = self.bars[order.vt_symbol]
 
             long_cross_price: float = bar.low_price
             short_cross_price: float = bar.high_price
             long_best_price: float = bar.open_price
             short_best_price: float = bar.open_price
-
-            # Push order status update for unfilled orders
-            if order.status == Status.SUBMITTING:
-                order.status = Status.NOTTRADED
-                self.strategy.update_order(order)
 
             # Calculate price limits
             pricetick: float = self.priceticks[order.vt_symbol]

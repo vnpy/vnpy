@@ -9,7 +9,7 @@ import pytest
 from vnpy.alpha.lab import AlphaLab
 from vnpy.alpha.strategy.backtesting import BacktestingEngine
 from vnpy.alpha.strategy.template import AlphaStrategy
-from vnpy.trader.constant import Direction, Exchange, Interval, Offset
+from vnpy.trader.constant import Direction, Exchange, Interval, Offset, Status
 from vnpy.trader.object import BarData, OrderData, TradeData
 from vnpy.trader.utility import extract_vt_symbol, round_to
 
@@ -121,6 +121,55 @@ def test_order_from_first_bar_fills_on_second_bar() -> None:
     assert strategy.trade_counts == [0, 1]
     assert len(trades) == 1
     assert trades[0].datetime == second_dt
+
+
+def test_on_trade_can_cancel_another_order_in_the_same_bar() -> None:
+    class CancelOnTrade(RecordingStrategy):
+        def on_bars(self, bars: dict[str, BarData]) -> None:
+            if not self.sent:
+                self.buy(self.vt_symbols[0], 100, 1)
+                self.buy(self.vt_symbols[0], 99, 2)
+                self.sent = True
+
+        def on_trade(self, trade: TradeData) -> None:
+            self.cancel_all()
+
+    vt_symbol: str = "rb2410.SHFE"
+    engine: BacktestingEngine = new_engine([vt_symbol], capital=1_000)
+    add_history(engine, [
+        make_bar(vt_symbol, datetime(2024, 1, 2), 100, 101, 99, 100),
+        make_bar(vt_symbol, datetime(2024, 1, 3), 100, 101, 98, 100),
+    ])
+    engine.add_strategy(CancelOnTrade, {}, pl.DataFrame())
+    engine.run_backtesting()
+
+    first, second = engine.get_all_orders()
+    assert [t.vt_orderid for t in engine.get_all_trades()] == [first.vt_orderid]
+    assert second.status == Status.CANCELLED
+    assert second.traded == 0
+    assert engine.strategy.get_pos(vt_symbol) == 1
+    assert engine.cash == 900
+
+
+def test_order_cancelled_on_acknowledgement_does_not_fill() -> None:
+    class CancelOnAcknowledgement(RecordingStrategy):
+        def update_order(self, order: OrderData) -> None:
+            super().update_order(order)
+            if order.status == Status.NOTTRADED:
+                self.cancel_order(order.vt_orderid)
+
+    vt_symbol: str = "rb2410.SHFE"
+    engine: BacktestingEngine = new_engine([vt_symbol], capital=1_000)
+    add_history(engine, [
+        make_bar(vt_symbol, datetime(2024, 1, 2), 100, 101, 99, 100),
+        make_bar(vt_symbol, datetime(2024, 1, 3), 100, 101, 98, 100),
+    ])
+    engine.add_strategy(CancelOnAcknowledgement, {}, pl.DataFrame())
+    engine.run_backtesting()
+
+    assert engine.get_all_trades() == []
+    assert engine.get_all_orders()[0].status == Status.CANCELLED
+    assert engine.cash == 1_000
 
 
 def test_long_and_short_cross_prices_use_open() -> None:
