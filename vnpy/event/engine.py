@@ -73,11 +73,12 @@ class EventEngine:
         Then distribute event to those general handlers which listens
         to all types.
         """
-        if event.type in self._handlers:
-            [handler(event) for handler in self._handlers[event.type]]
+        # Snapshot each phase separately because callbacks can change subscriptions.
+        for handler in tuple(self._handlers.get(event.type, ())):
+            handler(event)
 
-        if self._general_handlers:
-            [handler(event) for handler in self._general_handlers]
+        for handler in tuple(self._general_handlers):
+            handler(event)
 
     def _run_timer(self) -> None:
         """
