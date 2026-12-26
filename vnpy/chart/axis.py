@@ -2,7 +2,7 @@
 Datetime axis for chart plots.
 """
 
-from datetime import datetime
+from datetime import datetime, time
 from typing import Any
 
 import pyqtgraph as pg      # type: ignore
@@ -43,7 +43,7 @@ class DatetimeAxis(pg.AxisItem):
 
             if not dt:
                 s: str = ""
-            elif dt.hour:
+            elif dt.time() != time.min:
                 s = dt.strftime("%Y-%m-%d\n%H:%M:%S")
             else:
                 s = dt.strftime("%Y-%m-%d")
