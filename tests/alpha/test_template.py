@@ -75,3 +75,39 @@ def test_registered_function_in_spawned_worker() -> None:
 def test_invalid_worker_count_without_expressions(workers: int) -> None:
     with pytest.raises(ValueError):
         make_dataset().prepare_data(max_workers=workers)
+
+
+def test_component_filters_keep_matching_features_and_overlapping_periods() -> None:
+    """Each inclusive membership interval contributes its own matching rows."""
+    first, middle, last = (datetime(2025, 1, day) for day in (2, 3, 6))
+    frame = pl.DataFrame({
+        "datetime": [last, middle, first, middle, first],
+        "vt_symbol": ["a", "b", "b", "a", "a"],
+        "close": [5.0, 4.0, 2.0, 3.0, 1.0],
+    })
+    period = ("2025-01-01", "2025-01-31")
+    dataset = AlphaDataset(frame, period, period, period)
+    dataset.add_feature("index", result=frame.rename({"close": "data"}))
+    dataset.prepare_data({
+        "b": [(middle, middle)],
+        "missing": [(first, last)],
+        "a": [(first, middle), (middle, last)],
+    })
+
+    assert dataset.raw_df.rows() == [
+        (first, "a", 1.0), (middle, "a", 3.0), (middle, "a", 3.0),
+        (middle, "b", 4.0), (last, "a", 5.0),
+    ]
+    assert dataset.infer_df.equals(dataset.raw_df)
+    assert dataset.learn_df.equals(dataset.raw_df)
+
+
+@pytest.mark.parametrize("symbols", [["missing"], ["missing", "absent"]])
+def test_component_filters_with_no_matches_keep_schema(symbols: list[str]) -> None:
+    """An unavailable symbol produces an empty dataset with the same features."""
+    dataset = make_dataset()
+    dataset.add_feature("factor", result=dataset.df.rename({"close": "data"}))
+    dataset.prepare_data({symbol: [(datetime(2025, 1, 1), datetime(2025, 1, 31))] for symbol in symbols})
+
+    assert dataset.raw_df.is_empty()
+    assert dataset.raw_df.columns == ["datetime", "vt_symbol", "factor"]
