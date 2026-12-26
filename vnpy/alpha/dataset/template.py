@@ -163,22 +163,29 @@ class AlphaDataset:
         if filters:
             logger.info("开始筛选成分股数据")
 
-            dfs: list[pl.DataFrame] = []
-
-            vt_symbol: str
-            ranges: list[tuple[datetime, datetime]]
-            for vt_symbol, ranges in tqdm(filters.items(), total=len(filters)):
-                start: datetime
-                end: datetime
-                for start, end in ranges:
-                    temp_df: pl.DataFrame = raw_df.filter(
-                        (pl.col("vt_symbol") == vt_symbol)
-                        & (pl.col("datetime") >= pl.lit(start))
-                        & (pl.col("datetime") <= pl.lit(end))
-                    )
-                    dfs.append(temp_df)
-
-            raw_df = pl.concat(dfs)
+            intervals = [
+                (symbol, start, end)
+                for symbol, ranges in filters.items()
+                for start, end in ranges
+            ]
+            if len(intervals) == 1:
+                symbol, start, end = intervals[0]
+                raw_df = raw_df.filter(
+                    (pl.col("vt_symbol") == symbol) & pl.col("datetime").is_between(start, end)
+                )
+            elif intervals:
+                periods = pl.DataFrame(
+                    intervals, schema=["vt_symbol", "start", "end"], orient="row"
+                )
+                # Join only the lookup columns so overlapping periods do not copy all features.
+                matches = (
+                    raw_df.select(pl.col("vt_symbol").cast(pl.String), "datetime").with_row_index()
+                    .join(periods, on="vt_symbol", how="inner", maintain_order="right_left")
+                    .filter(pl.col("datetime").is_between("start", "end"))
+                )
+                raw_df = raw_df[matches["index"]]
+            else:
+                raw_df = raw_df.clear()
 
         # Only keep feature columns
         select_columns: list[str] = ["datetime", "vt_symbol"] + raw_df.columns[self.df.width:]
