@@ -3,6 +3,7 @@ Candlestick and volume graphics items.
 """
 
 from abc import abstractmethod
+from math import floor
 
 import pyqtgraph as pg      # type: ignore
 
@@ -126,9 +127,9 @@ class ChartItem(pg.GraphicsObject):
         """
         rect: QtCore.QRectF = opt.exposedRect
 
-        min_ix: int = int(rect.left())
-        max_ix: int = int(rect.right())
-        max_ix = min(max_ix, len(self._bar_picutures))
+        min_ix: int = max(0, int(rect.left()))
+        # The rightmost visible bar can have its center outside the exposed rect.
+        max_ix: int = min(floor(rect.right() + BAR_WIDTH) + 1, len(self._bar_picutures))
 
         rect_area: tuple = (min_ix, max_ix)
         if (
