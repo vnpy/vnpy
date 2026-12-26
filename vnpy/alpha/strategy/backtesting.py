@@ -2,6 +2,7 @@
 Backtesting engine for alpha portfolio strategies.
 """
 
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from datetime import date, datetime
 from copy import copy
@@ -771,7 +772,14 @@ class BacktestingEngine:
             return pl.DataFrame()
 
         dt: datetime = self.datetime.replace(tzinfo=None)
-        signal: pl.DataFrame = self.signal_df.filter(pl.col("datetime") == dt)
+        times: pl.Series = self.signal_df["datetime"]
+        # Python datetime comparisons would lose sub-microsecond precision.
+        if times.dtype == pl.Datetime("us") and not times.null_count() and times.is_sorted():
+            start: int = bisect_left(times, dt)
+            end: int = bisect_right(times, dt, lo=start)
+            signal: pl.DataFrame = self.signal_df.slice(start, end - start)
+        else:
+            signal = self.signal_df.filter(pl.col("datetime") == dt)
 
         if signal.is_empty():
             self.write_log(f"找不到{dt}对应的信号模型预测值")
