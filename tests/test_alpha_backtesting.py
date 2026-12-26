@@ -467,3 +467,19 @@ def test_performance_starts_from_initial_capital(
     assert traces["Turnover"] == [0.5]
     assert traces["Alpha Drawdown"] == pytest.approx([min(pnl, 0) / 100])
     assert traces["Alpha Drawdown with Cost"] == pytest.approx([min(pnl - fee, 0) / 100])
+
+
+def test_backtest_without_fills_can_finish_reporting() -> None:
+    """An order on the last bar has no opportunity to fill."""
+    symbol = "rb2410.SHFE"
+    engine = new_engine([symbol], 1_000_000)
+    add_history(engine, [make_bar(symbol, datetime(2024, 1, 2, 9), 100, 101, 99, 100)])
+    run_recording(engine, target_volume=1, price_add=0)
+
+    assert engine.calculate_result() is None
+    statistics = engine.calculate_statistics()
+    assert statistics["total_trade_count"] == 0
+    assert statistics["total_net_pnl"] == 0
+    assert statistics["end_balance"] == engine.capital
+    engine.show_chart()
+    engine.show_performance("000300.SSE")
