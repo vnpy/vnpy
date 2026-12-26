@@ -180,7 +180,7 @@ class AlphaDataset:
                 # Join only the lookup columns so overlapping periods do not copy all features.
                 matches = (
                     raw_df.select(pl.col("vt_symbol").cast(pl.String), "datetime").with_row_index()
-                    .join(periods, on="vt_symbol", how="inner")
+                    .join(periods, on="vt_symbol", how="inner", maintain_order="right_left")
                     .filter(pl.col("datetime").is_between("start", "end"))
                 )
                 raw_df = raw_df[matches["index"]]

@@ -111,3 +111,14 @@ def test_component_filters_with_no_matches_keep_schema(symbols: list[str]) -> No
 
     assert dataset.raw_df.is_empty()
     assert dataset.raw_df.columns == ["datetime", "vt_symbol", "factor"]
+
+
+def test_component_filters_preserve_order_with_duplicate_keys() -> None:
+    """Repeated windows keep the original order of rows at the same timestamp."""
+    dt = datetime(2025, 1, 2)
+    dataset = make_dataset()
+    feature = pl.DataFrame({"datetime": [dt] * 3, "vt_symbol": ["a"] * 3, "data": [0, 1, 2]})
+    dataset.add_feature("factor", result=feature)
+    dataset.prepare_data({"a": [(dt, dt), (dt, dt)]})
+
+    assert dataset.raw_df["factor"].to_list() == [0, 1, 2, 0, 1, 2]
