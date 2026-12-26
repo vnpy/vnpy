@@ -169,7 +169,8 @@ def compute_factor_metrics(
     label_period = _extract_label_period(label_expression)
 
     quantile_statistics = _quantile_statistics_table(factor_data)
-    label_factor_returns = _factor_returns_on_column(factor_data, "label")
+    factor_returns = _factor_returns(factor_data)
+    label_factor_returns = factor_returns["label"]
     label_quantile_by_date, daily_stderr = _quantile_date_means_with_stderr(
         factor_data,
         "label",
@@ -212,7 +213,6 @@ def compute_factor_metrics(
     quantile_turnover = pd.concat(turnover_frames, axis=1)
     rank_autocorrelation = _factor_rank_autocorrelation(factor_data, label_period)
 
-    one_day_factor_returns = _factor_returns_on_column(factor_data, "1D")
     one_day_quantile_by_date, _ = _quantile_date_means_with_stderr(factor_data, "1D")
     one_day_quantile_returns = one_day_quantile_by_date["1D"]
 
@@ -247,7 +247,7 @@ def compute_factor_metrics(
         monthly_ic=monthly_ic,
         quantile_turnover=quantile_turnover,
         rank_autocorrelation=rank_autocorrelation,
-        one_day_factor_returns=one_day_factor_returns,
+        one_day_factor_returns=factor_returns["1D"],
         one_day_quantile_returns=one_day_quantile_returns,
     )
 
@@ -698,8 +698,8 @@ def _factor_to_weights(group: pd.Series) -> pd.Series:
     return weighted / weighted.abs().sum()
 
 
-def _factor_returns_on_column(factor_data: pd.DataFrame, column: str) -> pd.Series:
-    """Compute daily dollar-neutral factor portfolio returns on one column."""
+def _factor_returns(factor_data: pd.DataFrame) -> pd.DataFrame:
+    """Compute label and 1D returns using the same daily dollar-neutral weights."""
     freq = _date_index_freq(factor_data.index)
 
     weights = factor_data.groupby(
@@ -708,13 +708,8 @@ def _factor_returns_on_column(factor_data: pd.DataFrame, column: str) -> pd.Seri
         observed=True,
     )["factor"].apply(_factor_to_weights)
 
-    weighted_returns = factor_data[column].multiply(weights, axis=0)
-    returns = cast(
-        pd.Series,
-        weighted_returns.groupby(level="date").sum(min_count=1).asfreq(freq),
-    )
-    returns.name = column
-    return returns
+    weighted_returns = factor_data[["label", "1D"]].multiply(weights, axis=0)
+    return weighted_returns.groupby(level="date").sum(min_count=1).asfreq(freq)
 
 
 def _quantile_date_means_with_stderr(
