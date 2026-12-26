@@ -64,7 +64,7 @@ class BacktestingEngine:
         self.logs: list[str] = []
 
         self.daily_results: dict[date, PortfolioDailyResult] = {}
-        self.daily_df: pl.DataFrame
+        self.daily_df: pl.DataFrame = pl.DataFrame()
 
         self.pre_closes: defaultdict = defaultdict(float)
 
@@ -284,7 +284,7 @@ class BacktestingEngine:
         # Calculate capital-related metrics
         df: pl.DataFrame = self.daily_df
 
-        if df is not None:
+        if not df.is_empty():
             df = df.with_columns(
                 # Strategy capital
                 balance=pl.col("net_pnl").cum_sum() + self.capital
@@ -307,6 +307,8 @@ class BacktestingEngine:
 
             # Save data object
             self.daily_df = df
+        else:
+            end_balance = self.capital
 
         # Calculate statistics
         if positive_balance:
@@ -440,6 +442,9 @@ class BacktestingEngine:
         """Display chart"""
         df: pl.DataFrame = self.daily_df
 
+        if df.is_empty():
+            return
+
         fig: go.Figure = make_subplots(
             rows=4,
             cols=1,
@@ -474,6 +479,9 @@ class BacktestingEngine:
 
     def show_performance(self, benchmark_symbol: str) -> None:
         """Display performance metrics"""
+        if self.daily_df.is_empty():
+            return
+
         # Load benchmark prices
         benchmark_bars: list[BarData] = self.lab.load_bar_data(benchmark_symbol, self.interval, self.start, self.end)
 
