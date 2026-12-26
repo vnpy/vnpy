@@ -10,6 +10,35 @@ from vnpy.trader.constant import Exchange, Interval
 from vnpy.trader.object import BarData
 
 
+def test_load_minute_window_across_row_groups(tmp_path: Path) -> None:
+    """Keep inclusive bounds and each loader's ordering when scanning a window."""
+    lab = AlphaLab(str(tmp_path))
+    dates = [datetime(2025, 1, 2, 9, minute) for minute in range(30, 36)]
+    order = [0, 2, 1, 4, 3, 5]
+    prices = [float(i + 1) for i in order]
+    pl.DataFrame({
+        "datetime": [dates[i] for i in order],
+        "open": prices,
+        "high": prices,
+        "low": prices,
+        "close": prices,
+        "volume": [2.0] * 6,
+        "turnover": [price * 2 for price in prices],
+        "open_interest": [1.0] * 6,
+    }).write_parquet(lab.minute_path / "A.SSE.parquet", row_group_size=2)
+
+    bars = lab.load_bar_data("A.SSE", Interval.MINUTE, dates[2], dates[4])
+    assert [bar.datetime for bar in bars] == [dates[2], dates[4], dates[3]]
+    assert [bar.close_price for bar in bars] == [3.0, 5.0, 4.0]
+    assert lab.load_bar_data("A.SSE", Interval.MINUTE, dates[4], dates[2]) == []
+
+    df = lab.load_bar_df(["A.SSE"], Interval.MINUTE, dates[2], dates[4], 0)
+    assert df is not None
+    assert df["datetime"].to_list() == dates[2:5]
+    assert df["close"].to_list() == pytest.approx([1.0, 4 / 3, 5 / 3])
+    assert df["vwap"].to_list() == [3.0, 4.0, 5.0]
+
+
 def test_load_bar_df_suspended_days(tmp_path: Path) -> None:
     lab = AlphaLab(str(tmp_path))
     dates = [datetime(2025, 1, day) for day in range(1, 5)]

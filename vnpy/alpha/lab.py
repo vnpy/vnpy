@@ -23,6 +23,15 @@ from .dataset import AlphaDataset, to_datetime
 from .model import AlphaModel
 
 
+def _read_bar_window(file_path: Path, start: datetime, end: datetime) -> pl.DataFrame:
+    """Filter during the scan so Polars can skip unrelated Parquet row groups."""
+    return (
+        pl.scan_parquet(file_path)
+        .filter((pl.col("datetime") >= start) & (pl.col("datetime") <= end))
+        .collect()
+    )
+
+
 class AlphaLab:
     """Alpha Research Laboratory"""
 
@@ -130,11 +139,7 @@ class AlphaLab:
             logger.error(f"File {file_path} does not exist")
             return []
 
-        # Open file
-        df: pl.DataFrame = pl.read_parquet(file_path)
-
-        # Filter by date range
-        df = df.filter((pl.col("datetime") >= start) & (pl.col("datetime") <= end))
+        df: pl.DataFrame = _read_bar_window(file_path, start, end)
 
         # Convert to BarData objects
         bars: list[BarData] = []
@@ -205,11 +210,7 @@ class AlphaLab:
                 logger.error(f"File {file_path} does not exist")
                 continue
 
-            # Open file
-            df: pl.DataFrame = pl.read_parquet(file_path)
-
-            # Filter by date range
-            df = df.filter((pl.col("datetime") >= start) & (pl.col("datetime") <= end))
+            df: pl.DataFrame = _read_bar_window(file_path, start, end)
 
             if df.is_empty():
                 continue
