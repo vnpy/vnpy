@@ -101,6 +101,42 @@ def run_recording(
     return engine.strategy
 
 
+def test_signal_lookup_keeps_all_rows_at_the_replay_time() -> None:
+    """Match the original signal order even after replacing the signal table."""
+    engine = new_engine(["A.SSE", "B.SSE"], capital=100)
+    first, middle, last = (datetime(2025, 1, day) for day in (1, 2, 3))
+    signals = pl.DataFrame({
+        "datetime": [first, middle, middle, last],
+        "vt_symbol": ["A.SSE", "B.SSE", "A.SSE", "A.SSE"],
+        "signal": [1, 2, 3, 4],
+    }).sort("datetime", maintain_order=True)
+    engine.add_strategy(RecordingStrategy, {}, signals)
+    for dt in [first, middle, last, datetime(2025, 1, 4)]:
+        engine.datetime = dt
+        assert engine.get_signal().equals(signals.filter(pl.col("datetime") == dt))
+
+    engine.datetime = middle
+    for frame in (
+        signals.reverse(),
+        signals.with_columns(pl.col("datetime").shift(1)),
+        signals.with_columns(pl.col("datetime").cast(pl.Datetime("ns")) + pl.duration(nanoseconds=1)),
+    ):
+        engine.add_strategy(RecordingStrategy, {}, frame)
+        assert engine.get_signal().equals(frame.filter(pl.col("datetime") == middle))
+
+
+def test_signal_lookup_handles_dates_outside_python_range() -> None:
+    """Other rows may have valid Polars timestamps beyond year 9999."""
+    engine = new_engine(["A.SSE"], capital=100)
+    signals = pl.DataFrame({
+        "datetime": pl.Series([0, 253402300800000000], dtype=pl.Datetime("us")),
+        "signal": [1, 2],
+    })
+    engine.add_strategy(RecordingStrategy, {}, signals)
+    engine.datetime = datetime(1970, 1, 1)
+    assert engine.get_signal().equals(signals.head(1))
+
+
 def test_order_from_first_bar_fills_on_second_bar() -> None:
     vt_symbol: str = "rb2410.SHFE"
     first_dt: datetime = datetime(2024, 1, 2, 9, 0)
