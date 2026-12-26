@@ -99,6 +99,13 @@ class BarManager:
         """
         return list(self._bars.values())
 
+    def _get_bars_in_range(self, min_ix: int, max_ix: int) -> list[BarData]:
+        """Slice the index range without copying bars outside the visible window."""
+        indexes: range = range(len(self._bars))[min_ix:max_ix + 1]
+        if len(indexes) == len(self._bars):
+            return self.get_all_bars()
+        return [self._bars[self._index_datetime_map[ix]] for ix in indexes]
+
     def get_price_range(self, min_ix: float | None = None, max_ix: float | None = None) -> tuple[float, float]:
         """
         Get price range to show within given index range.
@@ -118,7 +125,7 @@ class BarManager:
         if buf:
             return buf
 
-        bar_list: list[BarData] = list(self._bars.values())[min_ix:max_ix + 1]
+        bar_list: list[BarData] = self._get_bars_in_range(min_ix, max_ix)
         first_bar: BarData = bar_list[0]
         max_price: float = first_bar.high_price
         min_price: float = first_bar.low_price
@@ -150,7 +157,7 @@ class BarManager:
         if buf:
             return buf
 
-        bar_list: list[BarData] = list(self._bars.values())[min_ix:max_ix + 1]
+        bar_list: list[BarData] = self._get_bars_in_range(min_ix, max_ix)
 
         first_bar: BarData = bar_list[0]
         max_volume: float = first_bar.volume
