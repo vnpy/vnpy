@@ -1,10 +1,16 @@
+import smtplib
 import time
 from collections.abc import Callable
+from email.message import EmailMessage
+from threading import Thread
+from typing import Any
+
+import pytest
 
 from vnpy.event import EventEngine
 from vnpy.trader.constant import Direction, Exchange, Offset, OrderType, Product
 from vnpy.trader.converter import OffsetConverter, PositionHolding
-from vnpy.trader.engine import BaseEngine, MainEngine, OmsEngine
+from vnpy.trader.engine import BaseEngine, EmailEngine, MainEngine, OmsEngine
 from vnpy.trader.gateway import BaseGateway
 from vnpy.trader.object import (
     CancelRequest,
@@ -194,5 +200,93 @@ def test_send_order_keeps_one_gateway_order_when_conversion_splits() -> None:
         # 转换结果有两腿，send_order 仍只把原始请求交给网关一次。
         assert vt_orderid == "FAKE.1"
         assert gateway.orders == [request]
+    finally:
+        main_engine.close()
+
+
+def test_email_engine_start_is_idempotent() -> None:
+    main_engine: MainEngine = MainEngine()
+    try:
+        email_engine: BaseEngine | None = main_engine.get_engine("email")
+        assert isinstance(email_engine, EmailEngine)
+        assert email_engine.active is False
+        assert email_engine.thread is None
+
+        email_engine.close()
+
+        email_engine.start()
+        first_thread: Thread | None = email_engine.thread
+        assert email_engine.active is True
+        assert first_thread is not None
+        assert first_thread.is_alive()
+
+        # Calling start again while active must be a no-op.
+        email_engine.start()
+        assert email_engine.thread is first_thread
+        assert first_thread.is_alive()
+
+        email_engine.close()
+        assert email_engine.active is False
+        assert email_engine.thread is None
+        assert not first_thread.is_alive()
+
+        email_engine.close()
+    finally:
+        main_engine.close()
+
+
+def test_email_engine_restart_recreates_worker_thread_and_sends_email(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent_messages: list[EmailMessage] = []
+
+    class FakeSmtpSsl:
+        def __init__(self, server: str, port: int) -> None:
+            self.server: str = server
+            self.port: int = port
+
+        def __enter__(self) -> "FakeSmtpSsl":
+            return self
+
+        def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+            return
+
+        def login(self, username: str, password: str) -> None:
+            return
+
+        def send_message(self, msg: EmailMessage) -> None:
+            sent_messages.append(msg)
+
+        def close(self) -> None:
+            return
+
+    monkeypatch.setattr(smtplib, "SMTP_SSL", FakeSmtpSsl)
+
+    main_engine: MainEngine = MainEngine()
+    try:
+        email_engine: BaseEngine | None = main_engine.get_engine("email")
+        assert isinstance(email_engine, EmailEngine)
+
+        email_engine.send_email("first", "body-1", "a@example.com")
+        wait_until(lambda: len(sent_messages) == 1)
+        first_thread: Thread | None = email_engine.thread
+        assert first_thread is not None
+
+        email_engine.close()
+        assert email_engine.active is False
+        assert email_engine.thread is None
+        assert not first_thread.is_alive()
+
+        # Restarting after close must create a fresh worker thread and deliver emails.
+        email_engine.send_email("second", "body-2", "b@example.com")
+        wait_until(lambda: len(sent_messages) == 2)
+        second_thread: Thread | None = email_engine.thread
+        assert email_engine.active is True
+        assert second_thread is not None
+        assert second_thread is not first_thread
+        assert second_thread.is_alive()
+
+        assert [msg["Subject"] for msg in sent_messages] == ["first", "second"]
+        assert [msg["To"] for msg in sent_messages] == ["a@example.com", "b@example.com"]
     finally:
         main_engine.close()

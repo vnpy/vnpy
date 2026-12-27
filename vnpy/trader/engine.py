@@ -627,11 +627,11 @@ class EmailEngine(BaseEngine):
 
     def __init__(self, main_engine: MainEngine, event_engine: EventEngine) -> None:
         """
-        Create the email queue and sender thread without starting it.
+        Create the email queue without starting the sender thread.
         """
         super().__init__(main_engine, event_engine, "email")
 
-        self.thread: Thread = Thread(target=self.run)
+        self.thread: Thread | None = None
         self.queue: Queue[EmailMessage] = Queue()
         self.active: bool = False
 
@@ -684,7 +684,11 @@ class EmailEngine(BaseEngine):
         """
         Mark the engine active and start the sender thread.
         """
+        if self.active:
+            return
+
         self.active = True
+        self.thread = Thread(target=self.run)
         self.thread.start()
 
     def close(self) -> None:
@@ -695,7 +699,14 @@ class EmailEngine(BaseEngine):
             return
 
         self.active = False
-        self.thread.join()
+
+        if (
+            self.thread
+            and self.thread.is_alive()
+            and self.thread is not current_thread()
+        ):
+            self.thread.join()
+        self.thread = None
 
 
 class WechatEngine(BaseEngine):
