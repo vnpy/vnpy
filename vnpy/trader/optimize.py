@@ -86,6 +86,9 @@ class OptimizationSetting:
         """
         Build every combination of the configured parameter values.
         """
+        if not self.params:
+            return []
+
         keys: dict_keys = self.params.keys()
         values: dict_values = self.params.values()
         products: list = list(product(*values))
