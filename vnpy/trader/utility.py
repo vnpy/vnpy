@@ -290,6 +290,7 @@ class BarGenerator:
             self.window_bar = BarData(
                 symbol=bar.symbol,
                 exchange=bar.exchange,
+                interval=Interval.MINUTE,
                 datetime=dt,
                 gateway_name=bar.gateway_name,
                 open_price=bar.open_price,
@@ -330,6 +331,7 @@ class BarGenerator:
             self.hour_bar = BarData(
                 symbol=bar.symbol,
                 exchange=bar.exchange,
+                interval=Interval.HOUR,
                 datetime=dt,
                 gateway_name=bar.gateway_name,
                 open_price=bar.open_price,
@@ -371,6 +373,7 @@ class BarGenerator:
             self.hour_bar = BarData(
                 symbol=bar.symbol,
                 exchange=bar.exchange,
+                interval=Interval.HOUR,
                 datetime=dt,
                 gateway_name=bar.gateway_name,
                 open_price=bar.open_price,
@@ -413,6 +416,7 @@ class BarGenerator:
                 self.window_bar = BarData(
                     symbol=bar.symbol,
                     exchange=bar.exchange,
+                    interval=Interval.HOUR,
                     datetime=bar.datetime,
                     gateway_name=bar.gateway_name,
                     open_price=bar.open_price,
@@ -452,6 +456,7 @@ class BarGenerator:
             self.daily_bar = BarData(
                 symbol=bar.symbol,
                 exchange=bar.exchange,
+                interval=Interval.DAILY,
                 datetime=bar.datetime,
                 gateway_name=bar.gateway_name,
                 open_price=bar.open_price,
