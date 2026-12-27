@@ -4,8 +4,44 @@ import numpy as np
 import polars as pl
 import pytest
 
-from vnpy.alpha.dataset.ts_function import ts_cov
+from vnpy.alpha.dataset.ts_function import ts_corr, ts_cov
 from vnpy.alpha.dataset.utility import DataProxy, calculate_by_expression
+
+
+def test_ts_corr_preserves_the_left_window_when_a_date_is_missing() -> None:
+    """A missing observation must not pull an older pair into the window."""
+    keys = ["datetime", "vt_symbol"]
+    df = pl.DataFrame({
+        "datetime": [1, 2, 3, 4],
+        "vt_symbol": ["A"] * 4,
+        "price": [1.0, 2.0, 3.0, 4.0],
+        "volume": [100.0, 2.0, None, 4.0],
+    })
+    price = DataProxy(df.select(*keys, "price"))
+    volume = DataProxy(df.drop_nulls().select(*keys, "volume").reverse())
+
+    result = ts_corr(price, volume, 3).df
+
+    assert result.select(keys).equals(df.select(keys))
+    # Only days 2 and 4 are paired in the final window. Day 1 would reverse the sign.
+    np.testing.assert_allclose(result["data"].to_numpy(), [np.nan, -1.0, -1.0, 1.0])
+
+
+def test_ts_corr_uses_finite_pairs_per_symbol() -> None:
+    """Ignore incomplete pairs and leave constant windows undefined."""
+    df = pl.DataFrame({
+        "datetime": [1, 1, 2, 2, 3, 3, 4, 4],
+        "vt_symbol": ["A", "B"] * 4,
+        "price": [1.0, 1.0, 7.0, 2.0, 3.0, np.inf, 3.0, 4.0],
+        "volume": [1.0, 9.0, np.nan, 8.0, 3.0, 7.0, 4.0, 6.0],
+    })
+
+    result = calculate_by_expression(df, "ts_corr(price, volume, 3)")
+
+    assert result.select("datetime", "vt_symbol").equals(df.select("datetime", "vt_symbol"))
+    np.testing.assert_allclose(
+        result["data"].to_numpy(), [np.nan, np.nan, np.nan, -1.0, 1.0, -1.0, np.nan, -1.0]
+    )
 
 
 def test_ts_cov_by_symbol_with_constant_windows() -> None:

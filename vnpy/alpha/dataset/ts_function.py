@@ -238,20 +238,8 @@ def ts_resi(feature: DataProxy, window: int) -> DataProxy:
 
 
 def ts_corr(feature1: DataProxy, feature2: DataProxy, window: int) -> DataProxy:
-    """Calculate the correlation between two features over a rolling window"""
-    df_merged: pl.DataFrame = feature1.df.join(feature2.df, on=["datetime", "vt_symbol"])
-
-    df: pl.DataFrame = df_merged.select(
-        pl.col("datetime"),
-        pl.col("vt_symbol"),
-        pl.rolling_corr("data", "data_right", window_size=window, min_samples=1).over("vt_symbol").alias("data")
-    )
-
-    df = df.with_columns(
-        pl.when(pl.col("data").is_infinite()).then(None).otherwise(pl.col("data")).alias("data")
-    )
-
-    return DataProxy(df)
+    """Calculate rolling correlation over finite pairs in the first feature's window."""
+    return _rolling_pair(feature1, feature2, window, correlation=True)
 
 
 def ts_less(feature1: DataProxy, feature2: DataProxy | float) -> DataProxy:
@@ -314,6 +302,11 @@ def ts_delta(feature: DataProxy, window: int) -> DataProxy:
 
 def ts_cov(feature1: DataProxy, feature2: DataProxy, window: int) -> DataProxy:
     """Calculate covariance between two features over a rolling window"""
+    return _rolling_pair(feature1, feature2, window, correlation=False)
+
+
+def _rolling_pair(feature1: DataProxy, feature2: DataProxy, window: int, *, correlation: bool) -> DataProxy:
+    """Compute rolling correlation or covariance on the same paired observations."""
     # Retain the left time axis so missing keys cannot shorten a window.
     keys: list[str] = ["datetime", "vt_symbol"]
     paired: pl.DataFrame = feature1.df.join(
@@ -329,15 +322,18 @@ def ts_cov(feature1: DataProxy, feature2: DataProxy, window: int) -> DataProxy:
         v - v.drop_nulls().first().over("vt_symbol") for v in (x, y)
     )
     minimum: int = min(2, window)
-    # Constant windows must tie exactly in cross-sectional ranks.
+    # A constant series has zero covariance but undefined correlation.
     constant: pl.Expr = pl.any_horizontal(
         v.rolling_min(window, min_samples=minimum) == v.rolling_max(window, min_samples=minimum)
         for v in (x, y)
     )
-    covariance: pl.Expr = pl.rolling_cov(x, y, window_size=window, min_samples=minimum, ddof=0)
-    result: pl.Expr = (
-        pl.when(covariance.is_not_null() & constant).then(0.0).otherwise(covariance).over("vt_symbol")
-    )
+    result: pl.Expr
+    if correlation:
+        corr: pl.Expr = pl.rolling_corr(x, y, window_size=window, min_samples=minimum)
+        result = pl.when(~constant & corr.is_finite()).then(corr).over("vt_symbol")
+    else:
+        covariance: pl.Expr = pl.rolling_cov(x, y, window_size=window, min_samples=minimum, ddof=0)
+        result = pl.when(covariance.is_not_null() & constant).then(0.0).otherwise(covariance).over("vt_symbol")
     if feature1.df["data"].dtype == feature2.df["data"].dtype == pl.Float32:
         result = result.cast(pl.Float32)
     return DataProxy(centered.select(*keys, result.alias("data")))
