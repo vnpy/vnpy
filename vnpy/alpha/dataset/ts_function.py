@@ -105,13 +105,9 @@ def ts_std(feature: DataProxy, window: int) -> DataProxy:
     )
 
 
-def ts_slope(feature: DataProxy, window: int) -> DataProxy:
-    """Calculate the slope of linear regression over a rolling window (optimized)"""
-    # 预计算 x 相关的常数 (x = 0, 1, 2, ..., window-1)
-    n: int = window
-    sum_x: float = n * (n - 1) / 2  # 等差数列求和
-    sum_x2: float = (n - 1) * n * (2 * n - 1) / 6  # 平方和公式
-    denominator: float = n * sum_x2 - sum_x * sum_x
+def _regression_sums(feature: DataProxy, window: int) -> pl.DataFrame:
+    """Accumulate in Float64 before integer products overflow or Float32 sums lose small changes."""
+    df: pl.DataFrame = feature.df.with_columns(pl.col("data").cast(pl.Float64))
 
     # 计算 sum(i * y[t-window+1+i]) for i in 0..window-1
     # 等价于 sum((window-1-j) * y[t-j]) for j in 0..window-1
@@ -120,17 +116,34 @@ def ts_slope(feature: DataProxy, window: int) -> DataProxy:
         for j in range(window)
     ])
 
-    df: pl.DataFrame = feature.df.with_columns([
+    return df.with_columns([
         pl.col("data").rolling_sum(window, min_samples=window).over("vt_symbol").alias("sum_y"),
         sum_xy_expr.over("vt_symbol").alias("sum_xy")
     ])
 
+
+def _regression_result(feature: DataProxy, df: pl.DataFrame) -> DataProxy:
+    """Keep the original Float32 output type only after the regression is complete."""
+    if feature.df["data"].dtype == pl.Float32:
+        df = df.with_columns(pl.col("data").cast(pl.Float32))
+    return DataProxy(df)
+
+
+def ts_slope(feature: DataProxy, window: int) -> DataProxy:
+    """Calculate the slope of linear regression over a rolling window (optimized)"""
+    # 预计算 x 相关的常数 (x = 0, 1, 2, ..., window-1)
+    n: int = window
+    sum_x: float = n * (n - 1) / 2  # 等差数列求和
+    sum_x2: float = (n - 1) * n * (2 * n - 1) / 6  # 平方和公式
+    denominator: float = n * sum_x2 - sum_x * sum_x
+
+    df: pl.DataFrame = _regression_sums(feature, window)
     df = df.select(
         pl.col("datetime"),
         pl.col("vt_symbol"),
         ((n * pl.col("sum_xy") - sum_x * pl.col("sum_y")) / denominator).alias("data")
     )
-    return DataProxy(df)
+    return _regression_result(feature, df)
 
 
 def ts_quantile(feature: DataProxy, window: int, quantile: float) -> DataProxy:
@@ -159,20 +172,9 @@ def ts_rsquare(feature: DataProxy, window: int) -> DataProxy:
     mean_x: float = (n - 1) / 2
     var_x: float = sum_x2 / n - mean_x * mean_x  # 总体方差
 
-    # 计算 sum(i * y[t-window+1+i]) for i in 0..window-1
-    sum_xy_expr: pl.Expr = pl.sum_horizontal([
-        (window - 1 - j) * pl.col("data").shift(j)
-        for j in range(window)
-    ])
-
-    df: pl.DataFrame = feature.df.with_columns([
-        pl.col("data").rolling_sum(window, min_samples=window).over("vt_symbol").alias("sum_y"),
-        pl.col("data").rolling_var(window, min_samples=window, ddof=0).over("vt_symbol").alias("var_y"),
-        sum_xy_expr.over("vt_symbol").alias("sum_xy")
-    ])
-
     # mean_y 和 cov(x, y) = E(xy) - E(x)E(y)
-    df = df.with_columns([
+    df: pl.DataFrame = _regression_sums(feature, window).with_columns([
+        pl.col("data").rolling_var(window, min_samples=window, ddof=0).over("vt_symbol").alias("var_y"),
         (pl.col("sum_y") / n).alias("mean_y"),
     ])
 
@@ -194,7 +196,7 @@ def ts_rsquare(feature: DataProxy, window: int) -> DataProxy:
         .alias("data")
     )
 
-    return DataProxy(df)
+    return _regression_result(feature, df)
 
 
 def ts_resi(feature: DataProxy, window: int) -> DataProxy:
@@ -206,19 +208,8 @@ def ts_resi(feature: DataProxy, window: int) -> DataProxy:
     mean_x: float = (n - 1) / 2
     denominator: float = n * sum_x2 - sum_x * sum_x
 
-    # 计算 sum(i * y[t-window+1+i]) for i in 0..window-1
-    sum_xy_expr: pl.Expr = pl.sum_horizontal([
-        (window - 1 - j) * pl.col("data").shift(j)
-        for j in range(window)
-    ])
-
-    df: pl.DataFrame = feature.df.with_columns([
-        pl.col("data").rolling_sum(window, min_samples=window).over("vt_symbol").alias("sum_y"),
-        sum_xy_expr.over("vt_symbol").alias("sum_xy")
-    ])
-
     # 计算 slope 和 intercept
-    df = df.with_columns([
+    df: pl.DataFrame = _regression_sums(feature, window).with_columns([
         ((n * pl.col("sum_xy") - sum_x * pl.col("sum_y")) / denominator).alias("slope"),
         (pl.col("sum_y") / n).alias("mean_y"),
     ])
@@ -234,7 +225,7 @@ def ts_resi(feature: DataProxy, window: int) -> DataProxy:
         (pl.col("data") - (pl.col("slope") * (n - 1) + pl.col("intercept"))).alias("data")
     )
 
-    return DataProxy(df)
+    return _regression_result(feature, df)
 
 
 def ts_corr(feature1: DataProxy, feature2: DataProxy, window: int) -> DataProxy:

@@ -119,3 +119,31 @@ def test_ts_cov_rejects_duplicate_observations() -> None:
         ts_cov(feature, repeated, 2)
     with pytest.raises(pl.exceptions.ComputeError):
         ts_cov(repeated, feature, 2)
+
+
+@pytest.mark.parametrize("dtype, start, step", [
+    (pl.Int32, 300_000_000, 1),
+    (pl.Float32, 100_000, 1 / 32),
+])
+@pytest.mark.parametrize("operator", ["ts_slope", "ts_rsquare", "ts_resi"])
+def test_rolling_regression_preserves_small_changes(
+    dtype: type[pl.DataType], start: int, step: float, operator: str
+) -> None:
+    # A is linear. B rises by five extra steps on the last bar.
+    values = [start + i * step for i in (0, 0, 1, 1, 2, 2, 3, 3, 4, 9)]
+    df = pl.DataFrame({
+        "datetime": [day for day in range(5) for _ in range(2)],
+        "vt_symbol": ["A", "B"] * 5,
+        "price": pl.Series(values, dtype=dtype),
+    })
+    expected = {
+        "ts_slope": [step, 2 * step],
+        "ts_rsquare": [1.0, 0.8],
+        "ts_resi": [0.0, 2 * step],
+    }
+
+    result = calculate_by_expression(df, f"{operator}(price, 5)")["data"]
+
+    assert result.dtype == (pl.Float32 if dtype == pl.Float32 else pl.Float64)
+    assert result.head(8).null_count() == 8
+    np.testing.assert_allclose(result.tail(2).to_numpy(), expected[operator])
