@@ -1,10 +1,10 @@
 import json
-from datetime import datetime
+from datetime import datetime, time
 from pathlib import Path
 
 import pytest
 
-from vnpy.trader.constant import Exchange
+from vnpy.trader.constant import Exchange, Interval
 from vnpy.trader.object import BarData, TickData
 from vnpy.trader.utility import (
     BarGenerator,
@@ -81,6 +81,7 @@ def test_bar_generator_builds_one_minute_bar_from_ticks() -> None:
     assert bar is not None
     assert finished == [bar]
     assert bar.datetime == datetime(2024, 1, 2, 9, 0)
+    assert bar.interval == Interval.MINUTE
     assert bar.open_price == 100
     assert bar.high_price == 112
     assert bar.low_price == 100
@@ -532,6 +533,100 @@ def test_bar_generator_completes_five_minute_window() -> None:
     assert window_bar.close_price == 13
     assert window_bar.volume == 15
     assert window_bar.datetime == datetime(2024, 1, 2, 9, 0)
+    assert window_bar.interval == Interval.MINUTE
+
+
+def _fake_bar(
+    dt: datetime,
+    price: float,
+    *,
+    volume: float = 1.0,
+    interval: Interval | None = Interval.MINUTE,
+) -> BarData:
+    return BarData(
+        gateway_name="FAKE",
+        symbol="rb2410",
+        exchange=Exchange.SHFE,
+        datetime=dt,
+        interval=interval,
+        open_price=price,
+        high_price=price + 1,
+        low_price=price - 1,
+        close_price=price,
+        volume=volume,
+    )
+
+
+def test_bar_generator_preserves_interval_on_single_hour_bars() -> None:
+    finished: list[BarData] = []
+    generator: BarGenerator = BarGenerator(
+        on_bar=lambda bar: None,
+        window=1,
+        on_window_bar=finished.append,
+        interval=Interval.HOUR,
+    )
+
+    # First hour completes via rollover when a bar from the next hour arrives;
+    # second hour is created in the rollover branch and completes at minute 59.
+    generator.update_bar(_fake_bar(datetime(2024, 1, 2, 9, 0), 100))
+    generator.update_bar(_fake_bar(datetime(2024, 1, 2, 9, 30), 105))
+    generator.update_bar(_fake_bar(datetime(2024, 1, 2, 10, 0), 110))
+    generator.update_bar(_fake_bar(datetime(2024, 1, 2, 10, 59), 115))
+
+    assert len(finished) == 2
+    assert finished[0].datetime == datetime(2024, 1, 2, 9, 0)
+    assert finished[0].interval == Interval.HOUR
+    assert finished[1].datetime == datetime(2024, 1, 2, 10, 0)
+    assert finished[1].interval == Interval.HOUR
+
+
+def test_bar_generator_preserves_interval_on_multi_hour_window() -> None:
+    finished: list[BarData] = []
+    generator: BarGenerator = BarGenerator(
+        on_bar=lambda bar: None,
+        window=2,
+        on_window_bar=finished.append,
+        interval=Interval.HOUR,
+    )
+
+    generator.update_bar(_fake_bar(datetime(2024, 1, 2, 9, 0), 100))
+    assert generator.hour_bar is not None
+    assert generator.hour_bar.interval == Interval.HOUR
+
+    generator.update_bar(_fake_bar(datetime(2024, 1, 2, 9, 59), 105))
+    assert generator.window_bar is not None
+    assert generator.window_bar.interval == Interval.HOUR
+
+    generator.update_bar(_fake_bar(datetime(2024, 1, 2, 10, 0), 110))
+    generator.update_bar(_fake_bar(datetime(2024, 1, 2, 10, 59), 115))
+
+    assert len(finished) == 1
+    window_bar: BarData = finished[0]
+    assert window_bar.datetime == datetime(2024, 1, 2, 9, 0)
+    assert window_bar.interval == Interval.HOUR
+    assert window_bar.open_price == 100
+    assert window_bar.close_price == 115
+
+
+def test_bar_generator_preserves_interval_on_daily_window() -> None:
+    finished: list[BarData] = []
+    generator: BarGenerator = BarGenerator(
+        on_bar=lambda bar: None,
+        window=1,
+        on_window_bar=finished.append,
+        interval=Interval.DAILY,
+        daily_end=time(14, 59),
+    )
+
+    generator.update_bar(_fake_bar(datetime(2024, 1, 2, 9, 0), 100))
+    generator.update_bar(_fake_bar(datetime(2024, 1, 2, 14, 59), 120))
+
+    assert len(finished) == 1
+    daily_bar: BarData = finished[0]
+    assert daily_bar.datetime == datetime(2024, 1, 2, 0, 0)
+    assert daily_bar.interval == Interval.DAILY
+    assert daily_bar.open_price == 100
+    assert daily_bar.close_price == 120
 
 
 def test_load_json_writes_empty_object_when_file_is_missing() -> None:
