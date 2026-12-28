@@ -1,10 +1,10 @@
 import json
-from datetime import datetime
+from datetime import datetime, time
 from pathlib import Path
 
 import pytest
 
-from vnpy.trader.constant import Exchange
+from vnpy.trader.constant import Exchange, Interval
 from vnpy.trader.object import BarData, TickData
 from vnpy.trader.utility import (
     BarGenerator,
@@ -532,6 +532,139 @@ def test_bar_generator_completes_five_minute_window() -> None:
     assert window_bar.close_price == 13
     assert window_bar.volume == 15
     assert window_bar.datetime == datetime(2024, 1, 2, 9, 0)
+
+
+@pytest.mark.parametrize("interval", [Interval.WEEKLY, Interval.TICK])
+def test_bar_generator_rejects_unsupported_interval(interval: Interval) -> None:
+    with pytest.raises(ValueError, match="Unsupported interval"):
+        BarGenerator(on_bar=lambda bar: None, interval=interval)
+
+    with pytest.raises(ValueError, match="Unsupported interval"):
+        BarGenerator(
+            on_bar=lambda bar: None,
+            window=1,
+            on_window_bar=lambda bar: None,
+            interval=interval,
+        )
+
+
+@pytest.mark.parametrize(
+    ("interval", "window"),
+    [
+        (Interval.MINUTE, 0),
+        (Interval.MINUTE, -5),
+        (Interval.HOUR, 0),
+        (Interval.HOUR, -1),
+    ],
+)
+def test_bar_generator_rejects_non_positive_window_with_callback(
+    interval: Interval,
+    window: int,
+) -> None:
+    with pytest.raises(ValueError):
+        BarGenerator(
+            on_bar=lambda bar: None,
+            window=window,
+            on_window_bar=lambda bar: None,
+            interval=interval,
+        )
+
+
+@pytest.mark.parametrize(
+    ("interval", "daily_end"),
+    [
+        (Interval.MINUTE, None),
+        (Interval.HOUR, None),
+        (Interval.DAILY, time(14, 59)),
+    ],
+)
+def test_bar_generator_rejects_negative_window_without_callback(
+    interval: Interval,
+    daily_end: time | None,
+) -> None:
+    with pytest.raises(ValueError, match="non-negative"):
+        BarGenerator(
+            on_bar=lambda bar: None,
+            window=-1,
+            interval=interval,
+            daily_end=daily_end,
+        )
+
+
+@pytest.mark.parametrize("interval", [Interval.MINUTE, Interval.HOUR])
+def test_bar_generator_update_bar_rejects_zero_window(interval: Interval) -> None:
+    generator: BarGenerator = BarGenerator(
+        on_bar=lambda bar: None,
+        interval=interval,
+    )
+    bar: BarData = BarData(
+        gateway_name="FAKE",
+        symbol="rb2410",
+        exchange=Exchange.SHFE,
+        datetime=datetime(2024, 1, 2, 9, 0),
+        open_price=100,
+        high_price=101,
+        low_price=99,
+        close_price=100,
+    )
+
+    with pytest.raises(ValueError, match="greater than 0"):
+        generator.update_bar(bar)
+
+
+def test_bar_generator_requires_daily_end_for_daily_interval() -> None:
+    with pytest.raises(RuntimeError):
+        BarGenerator(
+            on_bar=lambda bar: None,
+            on_window_bar=lambda bar: None,
+            interval=Interval.DAILY,
+        )
+
+
+def test_bar_generator_allows_daily_interval_with_default_window() -> None:
+    finished: list[BarData] = []
+    generator: BarGenerator = BarGenerator(
+        on_bar=lambda bar: None,
+        on_window_bar=finished.append,
+        interval=Interval.DAILY,
+        daily_end=time(14, 59),
+    )
+
+    generator.update_bar(
+        BarData(
+            gateway_name="FAKE",
+            symbol="rb2410",
+            exchange=Exchange.SHFE,
+            datetime=datetime(2024, 1, 2, 9, 0),
+            open_price=100,
+            high_price=105,
+            low_price=98,
+            close_price=102,
+            volume=10,
+        )
+    )
+    generator.update_bar(
+        BarData(
+            gateway_name="FAKE",
+            symbol="rb2410",
+            exchange=Exchange.SHFE,
+            datetime=datetime(2024, 1, 2, 14, 59),
+            open_price=102,
+            high_price=106,
+            low_price=101,
+            close_price=104,
+            volume=5,
+        )
+    )
+
+    assert len(finished) == 1
+    daily_bar: BarData = finished[0]
+    assert daily_bar.datetime == datetime(2024, 1, 2, 0, 0)
+    assert daily_bar.open_price == 100
+    assert daily_bar.high_price == 106
+    assert daily_bar.low_price == 98
+    assert daily_bar.close_price == 104
+    assert daily_bar.volume == 15
 
 
 def test_load_json_writes_empty_object_when_file_is_missing() -> None:
