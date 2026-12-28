@@ -136,9 +136,7 @@ def ts_slope(feature: DataProxy, window: int) -> DataProxy:
 def ts_quantile(feature: DataProxy, window: int, quantile: float) -> DataProxy:
     """Calculate the quantile value over a rolling window"""
     data_dtype: pl.DataType = feature.df["data"].dtype
-    df: pl.DataFrame = feature.df.select(
-        pl.col("datetime"),
-        pl.col("vt_symbol"),
+    result: pl.Expr = (
         pl.col("data")
         .rolling_quantile(
             quantile=quantile,
@@ -146,7 +144,14 @@ def ts_quantile(feature: DataProxy, window: int, quantile: float) -> DataProxy:
             window_size=window,
         )
         .over("vt_symbol")
-        .cast(data_dtype),
+    )
+    if data_dtype.is_float():
+        result = result.cast(data_dtype)
+
+    df: pl.DataFrame = feature.df.select(
+        pl.col("datetime"),
+        pl.col("vt_symbol"),
+        result,
     )
     return DataProxy(df)
 
