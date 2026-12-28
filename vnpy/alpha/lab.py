@@ -85,13 +85,24 @@ class AlphaLab:
             }
             data.append(bar_data)
 
-        new_df: pl.DataFrame = pl.DataFrame(data)
+        new_df: pl.DataFrame = pl.DataFrame(
+            data,
+            schema_overrides={
+                "open": pl.Float64,
+                "high": pl.Float64,
+                "low": pl.Float64,
+                "close": pl.Float64,
+                "volume": pl.Float64,
+                "turnover": pl.Float64,
+                "open_interest": pl.Float64,
+            }
+        )
 
         # If file exists, read and merge
         if file_path.exists():
             old_df: pl.DataFrame = pl.read_parquet(file_path)
 
-            new_df = pl.concat([old_df, new_df])
+            new_df = pl.concat([old_df, new_df], how="vertical_relaxed")
 
             new_df = new_df.unique(subset=["datetime"])
 
