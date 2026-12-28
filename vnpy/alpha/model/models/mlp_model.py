@@ -40,7 +40,7 @@ class MlpModel(AlphaModel):
     def __init__(
         self,
         input_size: int,
-        hidden_sizes: tuple[int] = (256,),
+        hidden_sizes: tuple[int, ...] = (256,),
         lr: float = 0.001,
         n_epochs: int = 300,
         batch_size: int = 2000,
@@ -56,7 +56,7 @@ class MlpModel(AlphaModel):
         """
         # Save model hyperparameters
         self.input_size: int = input_size
-        self.hidden_sizes: tuple[int] = hidden_sizes
+        self.hidden_sizes: tuple[int, ...] = hidden_sizes
         self.lr: float = lr
         self.n_epochs: int = n_epochs
         self.batch_size: int = batch_size
@@ -410,7 +410,7 @@ class MlpNetwork(nn.Module):
         self,
         input_size: int,
         output_size: int = 1,
-        hidden_sizes: tuple[int] = (256,),
+        hidden_sizes: tuple[int, ...] = (256,),
         activation: str = "LeakyReLU"
     ) -> None:
         """
@@ -439,7 +439,7 @@ class MlpNetwork(nn.Module):
         # Output layer
         layers.extend([
             nn.Dropout(0.05),
-            nn.Linear(hidden_sizes[-1], output_size)
+            nn.Linear(layer_sizes[-1], output_size)
         ])
 
         # Combine all layers into a sequence
