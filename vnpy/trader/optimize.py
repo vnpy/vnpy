@@ -188,6 +188,15 @@ def run_ga_optimization(
                 individual[i] = paramlist[i]
         return individual,
 
+    def mate_individuals(ind1: list, ind2: list) -> tuple[list, list]:
+        """
+        Apply two-point crossover when individuals have at least two genes.
+        """
+        if len(ind1) < 2 or len(ind2) < 2:
+            return ind1, ind2
+        ind1, ind2 = tools.cxTwoPoint(ind1, ind2)
+        return ind1, ind2
+
     # Set up multiprocessing Pool and Manager
     ctx: BaseContext = get_context("spawn")
     manager: SyncManager
@@ -200,7 +209,7 @@ def run_ga_optimization(
         toolbox: base.Toolbox = base.Toolbox()
         toolbox.register("individual", tools.initIterate, creator.Individual, generate_parameter)
         toolbox.register("population", tools.initRepeat, list, toolbox.individual)
-        toolbox.register("mate", tools.cxTwoPoint)
+        toolbox.register("mate", mate_individuals)
         toolbox.register("mutate", mutate_individual, indpb=indpb)
         toolbox.register("select", tools.selNSGA2)
         toolbox.register("map", pool.map)
