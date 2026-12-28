@@ -64,13 +64,9 @@ class EquityDemoStrategy(AlphaStrategy):
             if vt_symbol in pos_symbols:                                            # If the contract is in current positions
                 sell_symbols.add(vt_symbol)                                         # Add it to sell list
 
-        # Generate buy list
-        buyable_df: pl.DataFrame = last_signal.filter(~pl.col("vt_symbol").is_in(pos_symbols))  # Filter contracts available for purchase
-        buy_quantity: int = len(sell_symbols) + self.top_k - len(pos_symbols)                   # Calculate number of contracts to buy
-        buy_symbols: list = list(buyable_df[:buy_quantity]["vt_symbol"])                        # Select buy contract code list
-
         # Sell rebalancing
         cash: float = self.get_cash_available()                     # Get available cash after yesterday's settlement
+        sold_count: int = 0
 
         for vt_symbol in sell_symbols:
             if self.holding_days[vt_symbol] < self.min_days:        # Check if holding period exceeds threshold
@@ -84,10 +80,16 @@ class EquityDemoStrategy(AlphaStrategy):
             sell_volume: float = self.get_pos(vt_symbol)            # Get current holding volume
 
             self.set_target(vt_symbol, target=0)                    # Set target volume to 0
+            sold_count += 1
 
             turnover: float = sell_price * sell_volume                                  # Calculate selling turnover
             cost: float = max(turnover * self.close_rate, self.min_commission)          # Calculate selling cost
             cash += turnover - cost                                                     # Update available cash
+
+        # Generate buy list
+        buyable_df: pl.DataFrame = last_signal.filter(~pl.col("vt_symbol").is_in(pos_symbols))  # Filter contracts available for purchase
+        buy_quantity: int = max(0, sold_count + self.top_k - len(pos_symbols))                  # Calculate number of contracts to buy
+        buy_symbols: list[str] = list(buyable_df[:buy_quantity]["vt_symbol"]) if buy_quantity > 0 else []  # Select buy contract code list
 
         # Buy rebalancing
         if buy_symbols:
