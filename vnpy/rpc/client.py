@@ -1,6 +1,7 @@
+import math
 import pickle
 import threading
-from time import time
+from time import monotonic, time
 from functools import lru_cache
 from typing import Any
 
@@ -139,27 +140,36 @@ class RpcClient:
         """
         Run RpcClient function
         """
-        pull_tolerance: int = HEARTBEAT_TOLERANCE * 1000
+        poll_interval: int = 500
+        last_recv: float = monotonic()
 
         while self._active:
-            if not self._socket_sub.poll(pull_tolerance):
-                self.on_disconnected()
+            remaining: float = HEARTBEAT_TOLERANCE - (monotonic() - last_recv)
+            timeout_ms: int = min(poll_interval, max(1, math.ceil(remaining * 1000)))
+
+            if not self._socket_sub.poll(timeout_ms):
+                if self._active and monotonic() - last_recv >= HEARTBEAT_TOLERANCE:
+                    self.on_disconnected()
+                    last_recv = monotonic()
                 continue
+
+            if not self._active:
+                break
 
             # Receive multipart message for ZMQ topic filtering
             frames: list = self._socket_sub.recv_multipart(flags=zmq.NOBLOCK)
 
-            if len(frames) != 2:
-                continue
+            if len(frames) == 2:
+                topic: str = frames[0].decode("utf-8")
+                data: Any = pickle.loads(frames[1])
 
-            topic: str = frames[0].decode("utf-8")
-            data: Any = pickle.loads(frames[1])
+                if topic == HEARTBEAT_TOPIC:
+                    self._last_received_ping = data
+                else:
+                    # Process data by callable function
+                    self.callback(topic, data)
 
-            if topic == HEARTBEAT_TOPIC:
-                self._last_received_ping = data
-            else:
-                # Process data by callable function
-                self.callback(topic, data)
+            last_recv = monotonic()
 
         # Close socket
         self._socket_req.close()

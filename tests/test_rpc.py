@@ -6,6 +6,7 @@ from typing import Any, NoReturn
 import pytest
 import zmq
 
+import vnpy.rpc.client as rpc_client
 from vnpy.rpc import RpcClient, RpcServer
 from vnpy.rpc.client import RemoteException
 from vnpy.rpc.common import HEARTBEAT_TOPIC
@@ -146,5 +147,112 @@ def test_publish_pickling_error_does_not_block_later_messages() -> None:
             lambda: ("tick", 1) in client.messages,
             [("tick", 1)],
         )
+    finally:
+        _shutdown(server, client, "tick")
+
+
+def test_stop_and_join_exits_quickly_with_silent_server() -> None:
+    context: zmq.Context = zmq.Context()
+    rep_socket: zmq.Socket = context.socket(zmq.REP)
+    pub_socket: zmq.Socket = context.socket(zmq.PUB)
+    rep_socket.setsockopt(zmq.LINGER, 0)
+    pub_socket.setsockopt(zmq.LINGER, 0)
+    rep_socket.bind("tcp://127.0.0.1:0")
+    pub_socket.bind("tcp://127.0.0.1:0")
+
+    client: RecordingClient = RecordingClient()
+    client._socket_req.setsockopt(zmq.LINGER, 0)
+    client._socket_sub.setsockopt(zmq.LINGER, 0)
+    client.subscribe_topic("")
+    client.start(
+        rep_socket.getsockopt_string(zmq.LAST_ENDPOINT),
+        pub_socket.getsockopt_string(zmq.LAST_ENDPOINT),
+    )
+
+    try:
+        time.sleep(0.05)
+        start: float = time.monotonic()
+        client.stop()
+        client.join()
+        elapsed: float = time.monotonic() - start
+
+        assert elapsed < 1.0
+        assert client.disconnects == 0
+    finally:
+        client.stop()
+        client.join()
+        rep_socket.close()
+        pub_socket.close()
+        context.term()
+
+
+def test_on_disconnected_fires_after_heartbeat_tolerance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Use a tolerance larger than the 500ms poll interval so multiple short polls elapse.
+    monkeypatch.setattr(rpc_client, "HEARTBEAT_TOLERANCE", 0.8)
+
+    context: zmq.Context = zmq.Context()
+    rep_socket: zmq.Socket = context.socket(zmq.REP)
+    pub_socket: zmq.Socket = context.socket(zmq.PUB)
+    rep_socket.setsockopt(zmq.LINGER, 0)
+    pub_socket.setsockopt(zmq.LINGER, 0)
+    rep_socket.bind("tcp://127.0.0.1:0")
+    pub_socket.bind("tcp://127.0.0.1:0")
+
+    client: RecordingClient = RecordingClient()
+    client._socket_req.setsockopt(zmq.LINGER, 0)
+    client._socket_sub.setsockopt(zmq.LINGER, 0)
+    client.subscribe_topic("")
+    started_at: float = time.monotonic()
+    client.start(
+        rep_socket.getsockopt_string(zmq.LAST_ENDPOINT),
+        pub_socket.getsockopt_string(zmq.LAST_ENDPOINT),
+    )
+
+    try:
+        deadline: float = time.monotonic() + 3.0
+        while time.monotonic() < deadline and client.disconnects == 0:
+            time.sleep(0.02)
+
+        assert client.disconnects >= 1
+        assert time.monotonic() - started_at >= 0.75
+
+        stop_start: float = time.monotonic()
+        client.stop()
+        client.join()
+        assert time.monotonic() - stop_start < 1.0
+    finally:
+        client.stop()
+        client.join()
+        rep_socket.close()
+        pub_socket.close()
+        context.term()
+
+
+def test_messages_reset_heartbeat_disconnect_timer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rpc_client, "HEARTBEAT_TOLERANCE", 0.5)
+
+    server: RpcServer = _prepare_server()
+    server.start("tcp://127.0.0.1:0", "tcp://127.0.0.1:0")
+    client: RecordingClient = _connect(server, "tick")
+
+    try:
+        _publish_until(
+            server,
+            lambda: ("tick", 0) in client.messages,
+            [("tick", 0)],
+        )
+        client.disconnects = 0
+
+        # Keep sending heartbeats faster than HEARTBEAT_TOLERANCE for >2x tolerance.
+        keep_alive_until: float = time.monotonic() + 1.1
+        while time.monotonic() < keep_alive_until:
+            server.publish(HEARTBEAT_TOPIC, time.time())
+            time.sleep(0.1)
+
+        assert client.disconnects == 0
     finally:
         _shutdown(server, client, "tick")
