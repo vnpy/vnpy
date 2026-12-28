@@ -191,6 +191,10 @@ class AlphaDataset:
         """
         Process data
         """
+        # Reset from raw data so repeated calls do not re-apply processors
+        self.infer_df = self.raw_df.clone()
+        self.learn_df = self.raw_df.clone()
+
         # Generate inference data
         processor: Callable[..., pl.DataFrame]
         for processor in self.infer_processors:
@@ -198,7 +202,7 @@ class AlphaDataset:
 
         # Generate learning data
         if self.process_type == "append":
-            self.learn_df = self.infer_df
+            self.learn_df = self.infer_df.clone()
 
         for processor in self.learn_processors:
             self.learn_df = processor(df=self.learn_df)
