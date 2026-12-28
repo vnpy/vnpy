@@ -771,6 +771,12 @@ class BacktestingEngine:
             return pl.DataFrame()
 
         dt: datetime = self.datetime.replace(tzinfo=None)
+        if self.signal_df.is_empty() or "datetime" not in self.signal_df.columns:
+            self.write_log(f"找不到{dt}对应的信号模型预测值")
+            if "datetime" in self.signal_df.columns:
+                return self.signal_df.clear()
+            return pl.DataFrame()
+
         signal: pl.DataFrame = self.signal_df.filter(pl.col("datetime") == dt)
 
         if signal.is_empty():
