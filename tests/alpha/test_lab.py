@@ -89,3 +89,81 @@ def test_load_bar_df_unsorted_bars(tmp_path: Path) -> None:
     assert df is not None
     assert df["datetime"].to_list() == dates
     assert df["close"].to_list() == [1.0, 2.0]
+
+
+@pytest.mark.parametrize("interval", [Interval.DAILY, Interval.MINUTE])
+def test_save_bar_data_initial_dedup_and_sort(tmp_path: Path, interval: Interval) -> None:
+    lab = AlphaLab(str(tmp_path))
+    if interval == Interval.DAILY:
+        dates = [datetime(2025, 1, day) for day in (1, 2, 3)]
+        folder = lab.daily_path
+    else:
+        dates = [datetime(2025, 1, 2, 9, minute) for minute in (30, 31, 32)]
+        folder = lab.minute_path
+
+    bars = [
+        BarData(
+            symbol="A",
+            exchange=Exchange.SSE,
+            datetime=dt,
+            interval=interval,
+            close_price=price,
+            gateway_name="DB",
+        )
+        for dt, price in [
+            (dates[2], 30.0),
+            (dates[0], 10.0),
+            (dates[1], 20.0),
+            (dates[0], 11.0),
+        ]
+    ]
+    lab.save_bar_data(bars)
+
+    df = pl.read_parquet(folder / "A.SSE.parquet")
+    assert df["datetime"].to_list() == dates
+    assert df["close"].to_list() == [11.0, 20.0, 30.0]
+
+    loaded = lab.load_bar_data("A.SSE", interval, dates[0], dates[-1])
+    assert [bar.datetime for bar in loaded] == dates
+    assert [bar.close_price for bar in loaded] == [11.0, 20.0, 30.0]
+
+
+def test_save_bar_data_append_dedup_and_sort(tmp_path: Path) -> None:
+    lab = AlphaLab(str(tmp_path))
+    dates = [datetime(2025, 1, day) for day in (1, 2, 3, 4)]
+
+    def make_bars(entries: list[tuple[datetime, float]]) -> list[BarData]:
+        return [
+            BarData(
+                symbol="A",
+                exchange=Exchange.SSE,
+                datetime=dt,
+                interval=Interval.DAILY,
+                close_price=price,
+                gateway_name="DB",
+            )
+            for dt, price in entries
+        ]
+
+    # Initial unsorted save with a duplicate timestamp
+    lab.save_bar_data(make_bars([
+        (dates[2], 30.0),
+        (dates[1], 20.0),
+        (dates[1], 21.0),
+    ]))
+
+    # Subsequent append with earlier/later timestamps and overlapping duplicates
+    lab.save_bar_data(make_bars([
+        (dates[3], 40.0),
+        (dates[1], 22.0),
+        (dates[0], 10.0),
+        (dates[1], 23.0),
+    ]))
+
+    df = pl.read_parquet(lab.daily_path / "A.SSE.parquet")
+    assert df["datetime"].to_list() == dates
+    assert df["close"].to_list() == [10.0, 23.0, 30.0, 40.0]
+
+    loaded = lab.load_bar_data("A.SSE", Interval.DAILY, dates[0], dates[-1])
+    assert [bar.datetime for bar in loaded] == dates
+    assert [bar.close_price for bar in loaded] == [10.0, 23.0, 30.0, 40.0]
