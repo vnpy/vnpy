@@ -30,7 +30,7 @@ class LassoModel(AlphaModel):
         self.max_iter: int = max_iter
         self.random_state: int | None = random_state
 
-        self.model: Lasso = None
+        self.model: Lasso | None = None
 
         self.feature_names: list[str] = []
 
@@ -92,6 +92,9 @@ class LassoModel(AlphaModel):
         of the LASSO model, showing only non-zero features
         sorted by absolute value.
         """
+        if self.model is None:
+            return
+
         # Get feature coefficients
         coef: np.ndarray = self.model.coef_
 
