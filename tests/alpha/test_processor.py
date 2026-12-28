@@ -4,6 +4,7 @@ from functools import partial
 import numpy as np
 import pandas as pd
 import polars as pl
+import pytest
 
 from vnpy.alpha.dataset.processor import (
     process_cs_norm,
@@ -11,6 +12,7 @@ from vnpy.alpha.dataset.processor import (
     process_drop_na,
     process_fill_na,
     process_replace_inf,
+    process_ts_norm,
 )
 from vnpy.alpha.dataset.template import AlphaDataset
 
@@ -139,6 +141,35 @@ def test_append_fill_na_without_label_allows_dropping_missing_labels() -> None:
         {"datetime": datetime(2025, 1, 2), "vt_symbol": "b"},
     ]
     assert np.all(np.isfinite(dataset.learn_df["label"].to_numpy()))
+
+
+@pytest.mark.parametrize(("method", "scale"), [("zscore", 1.0), ("robust", 1.4826)])
+def test_cs_norm_keeps_features_named_after_statistics(method: str, scale: float) -> None:
+    df = pl.DataFrame({
+        "datetime": [DATES[0]] * 3,
+        "vt_symbol": ["a", "b", "c"],
+        "mean": [10.0, 11.0, 12.0],
+        "std": [0.3, 0.1, 0.2],
+        "mad": [4.0, 2.0, 3.0],
+        "label": [0.0, 2.0, 4.0],
+    })
+
+    result = process_cs_norm(df, method=method, names=["label"])
+
+    assert result.drop("label").equals(df.drop("label"))
+    np.testing.assert_allclose(result["label"], [-1 / scale, 0, 1 / scale])
+
+
+def test_ts_norm_normalizes_features_named_mean_and_std() -> None:
+    df = make_panel({"a": [1.0, 2.0, 3.0]}).select(
+        "datetime", "vt_symbol", pl.col("feature").alias("mean"), (-pl.col("feature")).alias("std"), "label"
+    )
+
+    result = process_ts_norm(df, fit_start_time=DATES[0], fit_end_time=DATES[1])
+
+    assert result.columns == df.columns
+    assert result["mean"].to_list() == [-1.0, 1.0, 3.0]
+    assert result["std"].to_list() == [1.0, -1.0, -3.0]
 
 
 def test_drop_na_after_cs_zscore_removes_constant_cross_section() -> None:
