@@ -67,8 +67,9 @@ class AlphaLab:
             file_path: Path = self.daily_path.joinpath(f"{bar.vt_symbol}.parquet")
         elif bar.interval == Interval.MINUTE:
             file_path = self.minute_path.joinpath(f"{bar.vt_symbol}.parquet")
-        elif bar.interval:
-            logger.error(f"Unsupported interval {bar.interval.value}")
+        else:
+            interval_value: str | None = bar.interval.value if bar.interval else None
+            logger.error(f"Unsupported interval {interval_value}")
             return
 
         data: list = []
