@@ -75,3 +75,71 @@ def test_registered_function_in_spawned_worker() -> None:
 def test_invalid_worker_count_without_expressions(workers: int) -> None:
     with pytest.raises(ValueError):
         make_dataset().prepare_data(max_workers=workers)
+
+
+def test_prepare_data_keeps_features_colliding_with_input_columns() -> None:
+    df = pl.DataFrame({
+        "datetime": [datetime(2025, 1, 2)],
+        "vt_symbol": ["a"],
+        "close": [3.0],
+        "volume": [100.0],
+    })
+    period = ("2025-01-01", "2025-01-31")
+    dataset = AlphaDataset(df, period, period, period)
+
+    dataset.add_feature("close", pl.col("close") * 2)
+    dataset.add_feature("alpha", pl.col("close") + 10)
+    dataset.add_feature(
+        "volume",
+        result=pl.DataFrame({
+            "datetime": [datetime(2025, 1, 2)],
+            "vt_symbol": ["a"],
+            "data": [250.0],
+        }),
+    )
+    dataset.add_feature(
+        "beta",
+        result=pl.DataFrame({
+            "datetime": [datetime(2025, 1, 2)],
+            "vt_symbol": ["a"],
+            "data": [5.0],
+        }),
+    )
+    dataset.set_label("close + 1")
+    dataset.prepare_data(max_workers=1)
+
+    expected_columns = ["datetime", "vt_symbol", "close", "alpha", "volume", "beta", "label"]
+    expected_row = (6.0, 13.0, 250.0, 5.0, 4.0)
+
+    for result_df in (dataset.raw_df, dataset.infer_df, dataset.learn_df):
+        assert result_df.columns == expected_columns
+        assert result_df.select("close", "alpha", "volume", "beta", "label").row(0) == expected_row
+
+
+def test_prepare_data_colliding_feature_without_label() -> None:
+    dataset = make_dataset()
+    dataset.add_feature("close", pl.col("close") * 3)
+    dataset.prepare_data(max_workers=1)
+
+    for result_df in (dataset.raw_df, dataset.infer_df, dataset.learn_df):
+        assert result_df.columns == ["datetime", "vt_symbol", "close"]
+        assert result_df["close"].to_list() == [9.0]
+
+
+def test_prepare_data_deduplicates_feature_names_preserving_order() -> None:
+    dataset = make_dataset()
+    dataset.add_feature("close", pl.col("close") * 2)
+    dataset.add_feature("other", pl.col("close") + 1)
+    dataset.add_feature(
+        "close",
+        result=pl.DataFrame({
+            "datetime": [datetime(2025, 1, 2)],
+            "vt_symbol": ["a"],
+            "data": [99.0],
+        }),
+    )
+    dataset.set_label("close + 2")
+    dataset.prepare_data(max_workers=1)
+
+    assert dataset.raw_df.columns == ["datetime", "vt_symbol", "close", "other", "label"]
+    assert dataset.raw_df.select("close", "other", "label").row(0) == (99.0, 4.0, 5.0)

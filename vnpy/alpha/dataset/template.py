@@ -145,13 +145,15 @@ class AlphaDataset:
         # Merge result data factor features
         logger.info("开始合并结果数据因子特征")
 
-        label_exist: bool = "label" in self.result_df
         name: str
         feature_result: pl.DataFrame
         for name, feature_result in tqdm(self.feature_results.items()):
             feature_result = feature_result.rename({"data": name})
+            if name in self.result_df.columns and name not in ("datetime", "vt_symbol"):
+                self.result_df = self.result_df.drop(name)
             self.result_df = self.result_df.join(feature_result, on=["datetime", "vt_symbol"], how="left")
 
+        label_exist: bool = "label" in self.result_df
         if label_exist:
             # Put label at the last column
             cols: list = [col for col in self.result_df.columns if col != "label"] + ["label"]
@@ -181,7 +183,16 @@ class AlphaDataset:
             raw_df = pl.concat(dfs)
 
         # Only keep feature columns
-        select_columns: list[str] = ["datetime", "vt_symbol"] + raw_df.columns[self.df.width:]
+        raw_columns: set[str] = set(raw_df.columns)
+        feature_columns: list[str] = list(dict.fromkeys(
+            col
+            for col in (*self.feature_expressions, *self.feature_results)
+            if col in raw_columns and col not in ("datetime", "vt_symbol", "label")
+        ))
+        select_columns: list[str] = ["datetime", "vt_symbol"] + feature_columns
+        if label_exist:
+            select_columns.append("label")
+
         self.raw_df = raw_df.select(select_columns).sort(["datetime", "vt_symbol"])
 
         self.infer_df = self.raw_df
