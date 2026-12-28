@@ -20,7 +20,7 @@ def to_feature_df(
     """Convert to feature DataFrame"""
     # TA-Lib only accepts 1D arrays and cannot group by vt_symbol itself
     indexed_df: pl.DataFrame = df.with_row_index("row_id")
-    result: np.ndarray = np.empty(df.height, dtype=np.float64)
+    result: np.ndarray = np.full(df.height, np.nan, dtype=np.float64)
 
     # Split by contract so each symbol is calculated independently
     for group_df in indexed_df.partition_by("vt_symbol", maintain_order=True):
@@ -28,10 +28,18 @@ def to_feature_df(
         arrays: list[np.ndarray] = [
             group_df[name].cast(pl.Float64).to_numpy() for name in names
         ]
-        if len(arrays) == 1:
-            result[row_id] = func(arrays[0], timeperiod=window)
+
+        # Skip non-finite rows (e.g. suspended trading days) so interior NaNs
+        # do not permanently corrupt TA-Lib recursive indicator state
+        valid: np.ndarray = np.all(np.isfinite(arrays), axis=0)
+        if not np.any(valid):
+            continue
+
+        valid_arrays: list[np.ndarray] = [array[valid] for array in arrays]
+        if len(valid_arrays) == 1:
+            result[row_id[valid]] = func(valid_arrays[0], timeperiod=window)
         else:
-            result[row_id] = func(*arrays, timeperiod=window)
+            result[row_id[valid]] = func(*valid_arrays, timeperiod=window)
 
     # Write indicator values back in the original row order
     df = df.select(["datetime", "vt_symbol"]).with_columns(
