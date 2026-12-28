@@ -1,9 +1,10 @@
-﻿from datetime import datetime, timedelta
+﻿import math
+from datetime import datetime, timedelta
 
 import numpy as np
 import polars as pl
 
-from vnpy.alpha.dataset.utility import DataProxy
+from vnpy.alpha.dataset.utility import DataProxy, calculate_by_expression
 
 
 def make_test_df() -> pl.DataFrame:
@@ -51,8 +52,71 @@ def test_dataproxy_scalar_and_reverse_operations() -> None:
     assert_data(x / 2, [0.5, 1.5, 1, 2])
     assert_data(8 / x, [8, 8 / 3, 4, 2])
     assert_data(x // 2, [0, 1, 1, 2])
+    assert_data(10 // x, [10, 3, 5, 2])
     assert_data(x % 2, [1, 1, 0, 0])
+    assert_data(10 % x, [0, 1, 0, 2])
     assert_data(x**2, [1, 9, 4, 16])
+    assert_data(2**x, [2, 8, 4, 16])
+
+
+def test_dataproxy_reflected_floordiv_mod_pow_edge_cases() -> None:
+    """Test reflected //, %, and ** with floats, nulls, NaNs, expressions, and DataProxy."""
+    df = make_test_df()
+    x = make_proxy(df, "x")
+    y = make_proxy(df, "y")
+
+    # Float and negative scalars on the left
+    assert_data(10.5 // x, [10.0, 3.0, 5.0, 2.0])
+    assert_data(-10 // x, [-10, -4, -5, -3])
+    assert_data(10.5 % x, [0.5, 1.5, 0.5, 2.5])
+    assert_data(-10 % x, [0, 2, 0, 2])
+    assert_data(2.5**x, [2.5, 15.625, 6.25, 39.0625])
+    assert_data((-2.0) ** x, [-2.0, -8.0, 4.0, 16.0])
+
+    # Direct reflected calls with another DataProxy preserve operand order (other op self)
+    assert_data(x.__rfloordiv__(y), [2, 0, 1, 0])
+    assert_data(x.__rmod__(y), [0, 2, 1, 1])
+    assert_data(x.__rpow__(y), [2, 8, 9, 1])
+
+    # Expression evaluation with scalar on the left
+    np.testing.assert_allclose(
+        calculate_by_expression(df, "10 // x")["data"].to_numpy(),
+        np.asarray([10, 3, 5, 2], dtype=float),
+    )
+    np.testing.assert_allclose(
+        calculate_by_expression(df, "10 % x")["data"].to_numpy(),
+        np.asarray([0, 1, 0, 2], dtype=float),
+    )
+    np.testing.assert_allclose(
+        calculate_by_expression(df, "2 ** x")["data"].to_numpy(),
+        np.asarray([2, 8, 4, 16], dtype=float),
+    )
+
+    # Null and NaN values are preserved
+    dates = [datetime(2024, 1, 1) + timedelta(days=i) for i in range(5)]
+    df_missing = pl.DataFrame(
+        {
+            "datetime": dates,
+            "vt_symbol": ["TEST"] * 5,
+            "x": [1.0, None, float("nan"), 2.0, -2.0],
+        }
+    )
+    xm = make_proxy(df_missing, "x")
+
+    for result, expected in [
+        (10 // xm, [10.0, None, math.nan, 5.0, -5.0]),
+        (10.5 % xm, [0.5, None, math.nan, 0.5, -1.5]),
+        (2**xm, [2.0, None, math.nan, 4.0, 0.25]),
+    ]:
+        values = result.df["data"].to_list()
+        assert len(values) == len(expected)
+        for got, want in zip(values, expected, strict=True):
+            if want is None:
+                assert got is None
+            elif math.isnan(want):
+                assert got is not None and math.isnan(got)
+            else:
+                assert got is not None and math.isclose(got, want)
 
 
 def test_dataproxy_between_proxy_operations() -> None:
