@@ -140,6 +140,9 @@ class PositionHolding:
         self.short_yd_frozen = 0
         self.short_td_frozen = 0
 
+        long_close_frozen: float = 0
+        short_close_frozen: float = 0
+
         order: OrderData
         for order in self.active_orders.values():
             # Ignore position open orders
@@ -154,24 +157,26 @@ class PositionHolding:
                 elif order.offset == Offset.CLOSEYESTERDAY:
                     self.short_yd_frozen += frozen
                 elif order.offset == Offset.CLOSE:
-                    self.short_td_frozen += frozen
-
-                    if self.short_td_frozen > self.short_td:
-                        self.short_yd_frozen += (self.short_td_frozen
-                                                 - self.short_td)
-                        self.short_td_frozen = self.short_td
+                    short_close_frozen += frozen
             elif order.direction == Direction.SHORT:
                 if order.offset == Offset.CLOSETODAY:
                     self.long_td_frozen += frozen
                 elif order.offset == Offset.CLOSEYESTERDAY:
                     self.long_yd_frozen += frozen
                 elif order.offset == Offset.CLOSE:
-                    self.long_td_frozen += frozen
+                    long_close_frozen += frozen
 
-                    if self.long_td_frozen > self.long_td:
-                        self.long_yd_frozen += (self.long_td_frozen
-                                                - self.long_td)
-                        self.long_td_frozen = self.long_td
+        if short_close_frozen > 0:
+            short_td_remaining: float = max(0, self.short_td - self.short_td_frozen)
+            short_close_td: float = min(short_close_frozen, short_td_remaining)
+            self.short_td_frozen += short_close_td
+            self.short_yd_frozen += short_close_frozen - short_close_td
+
+        if long_close_frozen > 0:
+            long_td_remaining: float = max(0, self.long_td - self.long_td_frozen)
+            long_close_td: float = min(long_close_frozen, long_td_remaining)
+            self.long_td_frozen += long_close_td
+            self.long_yd_frozen += long_close_frozen - long_close_td
 
         self.sum_pos_frozen()
 

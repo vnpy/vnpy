@@ -1,3 +1,5 @@
+from itertools import permutations
+
 from vnpy.trader.constant import Direction, Exchange, Offset, OrderType, Product, Status
 from vnpy.trader.converter import OffsetConverter, PositionHolding
 from vnpy.trader.object import ContractData, OrderData, OrderRequest, TradeData
@@ -330,3 +332,163 @@ def test_calculate_frozen_close_fills_today_then_yesterday() -> None:
     assert holding.long_td_frozen == 2
     assert holding.long_yd_frozen == 2
     assert holding.long_pos_frozen == 4
+
+
+def make_active_order(
+    exchange: Exchange,
+    orderid: str,
+    direction: Direction,
+    offset: Offset,
+    volume: float,
+    traded: float = 0,
+) -> OrderData:
+    return OrderData(
+        gateway_name="FAKE",
+        symbol="rb2410",
+        exchange=exchange,
+        orderid=orderid,
+        direction=direction,
+        offset=offset,
+        volume=volume,
+        traded=traded,
+        status=Status.PARTTRADED if traded else Status.NOTTRADED,
+    )
+
+
+def test_calculate_frozen_close_and_closetoday_order_independent_short_pos() -> None:
+    orders: list[OrderData] = [
+        make_active_order(Exchange.DCE, "1", Direction.LONG, Offset.CLOSE, 2),
+        make_active_order(Exchange.DCE, "2", Direction.LONG, Offset.CLOSETODAY, 2),
+    ]
+
+    for ordered in permutations(orders):
+        holding: PositionHolding = PositionHolding(make_contract(Exchange.DCE))
+        holding.short_td = 2
+        holding.short_yd = 5
+        holding.short_pos = 7
+
+        for order in ordered:
+            holding.update_order(order)
+
+        assert holding.short_td_frozen == 2
+        assert holding.short_yd_frozen == 2
+        assert holding.short_pos_frozen == 4
+
+
+def test_calculate_frozen_close_and_closetoday_order_independent_long_pos() -> None:
+    orders: list[OrderData] = [
+        make_active_order(Exchange.DCE, "1", Direction.SHORT, Offset.CLOSE, 2),
+        make_active_order(Exchange.DCE, "2", Direction.SHORT, Offset.CLOSETODAY, 2),
+    ]
+
+    for ordered in permutations(orders):
+        holding: PositionHolding = PositionHolding(make_contract(Exchange.DCE))
+        holding.long_td = 2
+        holding.long_yd = 5
+        holding.long_pos = 7
+
+        for order in ordered:
+            holding.update_order(order)
+
+        assert holding.long_td_frozen == 2
+        assert holding.long_yd_frozen == 2
+        assert holding.long_pos_frozen == 4
+
+
+def test_calculate_frozen_mixed_offsets_all_permutations() -> None:
+    short_close_orders: list[OrderData] = [
+        make_active_order(Exchange.DCE, "1", Direction.LONG, Offset.CLOSE, 5, traded=1),
+        make_active_order(Exchange.DCE, "2", Direction.LONG, Offset.CLOSETODAY, 2, traded=1),
+        make_active_order(Exchange.DCE, "3", Direction.LONG, Offset.CLOSEYESTERDAY, 1),
+        make_active_order(Exchange.DCE, "4", Direction.LONG, Offset.OPEN, 3),
+    ]
+
+    for ordered in permutations(short_close_orders):
+        holding: PositionHolding = PositionHolding(make_contract(Exchange.DCE))
+        holding.short_td = 3
+        holding.short_yd = 5
+        holding.short_pos = 8
+
+        for order in ordered:
+            holding.update_order(order)
+
+        assert holding.short_td_frozen == 3
+        assert holding.short_yd_frozen == 3
+        assert holding.short_pos_frozen == 6
+
+
+def test_calculate_frozen_excess_closetoday_does_not_spill_into_yesterday() -> None:
+    # CLOSETODAY exceeding today's position must not spill into yesterday frozen.
+    orders: list[OrderData] = [
+        make_active_order(Exchange.DCE, "1", Direction.LONG, Offset.CLOSE, 2),
+        make_active_order(Exchange.DCE, "2", Direction.LONG, Offset.CLOSETODAY, 3),
+    ]
+
+    for ordered in permutations(orders):
+        holding: PositionHolding = PositionHolding(make_contract(Exchange.DCE))
+        holding.short_td = 2
+        holding.short_yd = 5
+        holding.short_pos = 7
+
+        for order in ordered:
+            holding.update_order(order)
+
+        assert holding.short_td_frozen == 2
+        assert holding.short_yd_frozen == 2
+        assert holding.short_pos_frozen == 4
+
+    for exchange in (Exchange.SHFE, Exchange.INE):
+        shfe_orders: list[OrderData] = [
+            make_active_order(exchange, "1", Direction.SHORT, Offset.CLOSETODAY, 3),
+            make_active_order(exchange, "2", Direction.SHORT, Offset.CLOSEYESTERDAY, 1),
+        ]
+        for ordered in permutations(shfe_orders):
+            holding = PositionHolding(make_contract(exchange))
+            holding.long_td = 2
+            holding.long_yd = 5
+            holding.long_pos = 7
+
+            for order in ordered:
+                holding.update_order(order)
+
+            assert holding.long_td_frozen == 2
+            assert holding.long_yd_frozen == 1
+            assert holding.long_pos_frozen == 3
+
+
+def test_calculate_frozen_close_uses_remaining_today_capacity_before_spilling() -> None:
+    orders: list[OrderData] = [
+        make_active_order(Exchange.DCE, "1", Direction.LONG, Offset.CLOSE, 2),
+        make_active_order(Exchange.DCE, "2", Direction.LONG, Offset.CLOSETODAY, 2),
+    ]
+
+    for ordered in permutations(orders):
+        holding: PositionHolding = PositionHolding(make_contract(Exchange.DCE))
+        holding.short_td = 5
+        holding.short_yd = 2
+        holding.short_pos = 7
+
+        for order in ordered:
+            holding.update_order(order)
+
+        assert holding.short_td_frozen == 4
+        assert holding.short_yd_frozen == 0
+        assert holding.short_pos_frozen == 4
+
+    spill_orders: list[OrderData] = [
+        make_active_order(Exchange.DCE, "1", Direction.LONG, Offset.CLOSE, 4),
+        make_active_order(Exchange.DCE, "2", Direction.LONG, Offset.CLOSETODAY, 2),
+    ]
+
+    for ordered in permutations(spill_orders):
+        holding = PositionHolding(make_contract(Exchange.DCE))
+        holding.short_td = 5
+        holding.short_yd = 2
+        holding.short_pos = 7
+
+        for order in ordered:
+            holding.update_order(order)
+
+        assert holding.short_td_frozen == 5
+        assert holding.short_yd_frozen == 1
+        assert holding.short_pos_frozen == 6
