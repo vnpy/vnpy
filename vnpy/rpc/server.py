@@ -104,22 +104,21 @@ class RpcServer:
             if not n:
                 continue
 
-            # Receive request data from Reply socket
-            req: tuple[str, tuple[object, ...], dict[str, object]] = self._socket_rep.recv_pyobj()
-
-            # Get function name and parameters
-            name: str
-            args: tuple[object, ...]
-            kwargs: dict[str, object]
-            name, args, kwargs = req
-
-            # Try to get and execute callable function object; capture exception information if it fails
-            e: Exception
+            # Try to receive, unpack, and execute request; capture exception information if it fails
             try:
+                # Receive request data from Reply socket
+                req: tuple[str, tuple[object, ...], dict[str, object]] = self._socket_rep.recv_pyobj()
+
+                # Get function name and parameters
+                name: str
+                args: tuple[object, ...]
+                kwargs: dict[str, object]
+                name, args, kwargs = req
+
                 func: Callable = self._functions[name]
                 r: object = func(*args, **kwargs)
                 rep: list = [True, r]
-            except Exception as e:  # noqa
+            except Exception:
                 rep = [False, traceback.format_exc()]
 
             # send callable response by Reply socket
