@@ -50,8 +50,18 @@ def ta_atr(high: DataProxy, low: DataProxy, close: DataProxy, window: int) -> Da
     """Calculate ATR indicator by contract"""
     df: pl.DataFrame = (
         high.df.rename({"data": "high"})
-        .join(low.df.rename({"data": "low"}), on=["datetime", "vt_symbol"])
-        .join(close.df.rename({"data": "close"}), on=["datetime", "vt_symbol"])
+        .join(
+            low.df.rename({"data": "low"}),
+            on=["datetime", "vt_symbol"],
+            how="left",
+            maintain_order="left",
+        )
+        .join(
+            close.df.rename({"data": "close"}),
+            on=["datetime", "vt_symbol"],
+            how="left",
+            maintain_order="left",
+        )
     )
     df = to_feature_df(df, window, talib.ATR, "high", "low", "close")
     return DataProxy(df)

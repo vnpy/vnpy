@@ -51,6 +51,24 @@ class DataProxy:
 
         raise TypeError(f"Unsupported comparison result type: {type(value)!r}")
 
+    def _align_other_series(self, other: "DataProxy") -> pl.Series:
+        """Align another DataProxy's data series to this proxy's (datetime, vt_symbol) keys."""
+        if (
+            self.df.height == other.df.height
+            and self.df["datetime"].equals(other.df["datetime"])
+            and self.df["vt_symbol"].equals(other.df["vt_symbol"])
+        ):
+            return other.df["data"]
+
+        aligned: pl.DataFrame = self.df.select(["datetime", "vt_symbol"]).join(
+            other.df.select(["datetime", "vt_symbol", pl.col("data").alias("data_right")]),
+            on=["datetime", "vt_symbol"],
+            how="left",
+            maintain_order="left",
+            validate="m:1",
+        )
+        return aligned["data_right"]
+
     def result(self, s: pl.Series) -> "DataProxy":
         """Convert series data to feature object"""
         result: pl.DataFrame = self.df[["datetime", "vt_symbol"]]
@@ -61,7 +79,7 @@ class DataProxy:
     def __add__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Addition operation"""
         if isinstance(other, DataProxy):
-            s: pl.Series = self._as_series(self.df["data"] + other.df["data"])
+            s: pl.Series = self._as_series(self.df["data"] + self._align_other_series(other))
         else:
             s = self._as_series(self.df["data"] + other)
         return self.result(s)
@@ -69,7 +87,7 @@ class DataProxy:
     def __radd__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Right addition operation"""
         if isinstance(other, DataProxy):
-            s: pl.Series = self._as_series(other.df["data"] + self.df["data"])
+            s: pl.Series = self._as_series(self._align_other_series(other) + self.df["data"])
         else:
             s = self._as_series(other + self.df["data"])
         return self.result(s)
@@ -77,7 +95,7 @@ class DataProxy:
     def __sub__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Subtraction operation"""
         if isinstance(other, DataProxy):
-            s: pl.Series = self._as_series(self.df["data"] - other.df["data"])
+            s: pl.Series = self._as_series(self.df["data"] - self._align_other_series(other))
         else:
             s = self._as_series(self.df["data"] - other)
         return self.result(s)
@@ -85,7 +103,7 @@ class DataProxy:
     def __rsub__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Right subtraction operation"""
         if isinstance(other, DataProxy):
-            s: pl.Series = self._as_series(other.df["data"] - self.df["data"])
+            s: pl.Series = self._as_series(self._align_other_series(other) - self.df["data"])
         else:
             s = self._as_series(other - self.df["data"])
         return self.result(s)
@@ -93,7 +111,7 @@ class DataProxy:
     def __mul__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Multiplication operation"""
         if isinstance(other, DataProxy):
-            s: pl.Series = self._as_series(self.df["data"] * other.df["data"])
+            s: pl.Series = self._as_series(self.df["data"] * self._align_other_series(other))
         else:
             s = self._as_series(self.df["data"] * other)
         return self.result(s)
@@ -101,7 +119,7 @@ class DataProxy:
     def __rmul__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Right multiplication operation"""
         if isinstance(other, DataProxy):
-            s: pl.Series = self._as_series(self.df["data"]  * other.df["data"])
+            s: pl.Series = self._as_series(self.df["data"] * self._align_other_series(other))
         else:
             s = self._as_series(self.df["data"] * other)
         return self.result(s)
@@ -109,7 +127,7 @@ class DataProxy:
     def __truediv__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Division operation"""
         if isinstance(other, DataProxy):
-            s: pl.Series = self._as_series(self.df["data"] / other.df["data"])
+            s: pl.Series = self._as_series(self.df["data"] / self._align_other_series(other))
         else:
             s = self._as_series(self.df["data"] / other)
         return self.result(s)
@@ -117,7 +135,7 @@ class DataProxy:
     def __rtruediv__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Right division operation"""
         if isinstance(other, DataProxy):
-            s: pl.Series = self._as_series(other.df["data"] / self.df["data"])
+            s: pl.Series = self._as_series(self._align_other_series(other) / self.df["data"])
         else:
             s = self._as_series(other / self.df["data"])
         return self.result(s)
@@ -125,7 +143,7 @@ class DataProxy:
     def __floordiv__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Floor division operation"""
         if isinstance(other, DataProxy):
-            s: pl.Series = self._as_series(self.df["data"] // other.df["data"])
+            s: pl.Series = self._as_series(self.df["data"] // self._align_other_series(other))
         else:
             s = self._as_series(self.df["data"] // other)
         return self.result(s)
@@ -133,7 +151,7 @@ class DataProxy:
     def __mod__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Modulo operation"""
         if isinstance(other, DataProxy):
-            s: pl.Series = self._as_series(self.df["data"] % other.df["data"])
+            s: pl.Series = self._as_series(self.df["data"] % self._align_other_series(other))
         else:
             s = self._as_series(self.df["data"] % other)
         return self.result(s)
@@ -141,7 +159,7 @@ class DataProxy:
     def __pow__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Power operation"""
         if isinstance(other, DataProxy):
-            s: pl.Series = self._as_series(self.df["data"].pow(other.df["data"]))
+            s: pl.Series = self._as_series(self.df["data"].pow(self._align_other_series(other)))
         else:
             s = self._as_series(self.df["data"].pow(cast(int | float, other)))
         return self.result(s)
@@ -159,7 +177,7 @@ class DataProxy:
     def __gt__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Greater than comparison"""
         if isinstance(other, DataProxy):
-            s: object = self.df["data"] > other.df["data"]
+            s: object = self.df["data"] > self._align_other_series(other)
         else:
             s = self.df["data"] > other
         return self.result(self._comparison_series(s))
@@ -167,7 +185,7 @@ class DataProxy:
     def __ge__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Greater than or equal comparison"""
         if isinstance(other, DataProxy):
-            s: object = self.df["data"] >= other.df["data"]
+            s: object = self.df["data"] >= self._align_other_series(other)
         else:
             s = self.df["data"] >= other
         return self.result(self._comparison_series(s))
@@ -175,7 +193,7 @@ class DataProxy:
     def __lt__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Less than comparison"""
         if isinstance(other, DataProxy):
-            s: object = self.df["data"] < other.df["data"]
+            s: object = self.df["data"] < self._align_other_series(other)
         else:
             s = self.df["data"] < other
         return self.result(self._comparison_series(s))
@@ -183,7 +201,7 @@ class DataProxy:
     def __le__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Less than or equal comparison"""
         if isinstance(other, DataProxy):
-            s: object = self.df["data"] <= other.df["data"]
+            s: object = self.df["data"] <= self._align_other_series(other)
         else:
             s = self.df["data"] <= other
         return self.result(self._comparison_series(s))
@@ -191,7 +209,7 @@ class DataProxy:
     def __eq__(self, other: Union["DataProxy", Real]) -> "DataProxy":  # type: ignore[override]
         """Equal comparison"""
         if isinstance(other, DataProxy):
-            s: object = self.df["data"] == other.df["data"]
+            s: object = self.df["data"] == self._align_other_series(other)
         else:
             s = self.df["data"] == other
         return self.result(self._comparison_series(s))
@@ -199,7 +217,7 @@ class DataProxy:
     def __ne__(self, other: Union["DataProxy", Real]) -> "DataProxy":  # type: ignore[override]
         """Not equal comparison"""
         if isinstance(other, DataProxy):
-            s: object = self.df["data"] != other.df["data"]
+            s: object = self.df["data"] != self._align_other_series(other)
         else:
             s = self.df["data"] != other
         return self.result(self._comparison_series(s))
