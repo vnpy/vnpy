@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from math import isnan
 from pathlib import Path
 
@@ -8,6 +8,16 @@ import pytest
 from vnpy.alpha.lab import AlphaLab
 from vnpy.trader.constant import Exchange, Interval
 from vnpy.trader.object import BarData
+
+NUMERIC_COLUMNS = (
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "turnover",
+    "open_interest",
+)
 
 
 def test_load_bar_df_suspended_days(tmp_path: Path) -> None:
@@ -89,3 +99,172 @@ def test_load_bar_df_unsorted_bars(tmp_path: Path) -> None:
     assert df is not None
     assert df["datetime"].to_list() == dates
     assert df["close"].to_list() == [1.0, 2.0]
+
+
+def test_save_bar_data_enforces_float64_schema(tmp_path: Path) -> None:
+    lab = AlphaLab(str(tmp_path))
+    bar = BarData(
+        symbol="A",
+        exchange=Exchange.SSE,
+        datetime=datetime(2025, 1, 2),
+        interval=Interval.DAILY,
+        open_price=10,
+        high_price=12,
+        low_price=9,
+        close_price=11,
+        volume=100,
+        turnover=1100,
+        open_interest=0,
+        gateway_name="DB",
+    )
+
+    lab.save_bar_data([bar])
+
+    df = pl.read_parquet(lab.daily_path / "A.SSE.parquet")
+    for column in NUMERIC_COLUMNS:
+        assert df.schema[column] == pl.Float64
+
+
+def test_save_bar_data_int_then_float_batches(tmp_path: Path) -> None:
+    lab = AlphaLab(str(tmp_path))
+    dt1 = datetime(2025, 1, 2)
+    dt2 = datetime(2025, 1, 3)
+
+    int_bar = BarData(
+        symbol="A",
+        exchange=Exchange.SSE,
+        datetime=dt1,
+        interval=Interval.DAILY,
+        open_price=10,
+        high_price=12,
+        low_price=9,
+        close_price=11,
+        volume=100,
+        turnover=1100,
+        open_interest=0,
+        gateway_name="DB",
+    )
+    float_bar = BarData(
+        symbol="A",
+        exchange=Exchange.SSE,
+        datetime=dt2,
+        interval=Interval.DAILY,
+        open_price=11.5,
+        high_price=13.25,
+        low_price=10.75,
+        close_price=12.5,
+        volume=100.5,
+        turnover=1005.5,
+        open_interest=5.5,
+        gateway_name="DB",
+    )
+
+    lab.save_bar_data([int_bar])
+    lab.save_bar_data([float_bar])
+
+    df = pl.read_parquet(lab.daily_path / "A.SSE.parquet")
+    for column in NUMERIC_COLUMNS:
+        assert df.schema[column] == pl.Float64
+
+    loaded = lab.load_bar_data("A.SSE", Interval.DAILY, dt1, dt2)
+    assert len(loaded) == 2
+    assert loaded[0].volume == 100.0
+    assert loaded[0].turnover == 1100.0
+    assert loaded[1].volume == 100.5
+    assert loaded[1].turnover == 1005.5
+    assert loaded[1].open_interest == 5.5
+
+
+def test_save_bar_data_upgrades_legacy_int64_parquet(tmp_path: Path) -> None:
+    lab = AlphaLab(str(tmp_path))
+    dt1 = datetime(2025, 1, 2)
+    dt2 = datetime(2025, 1, 3)
+
+    legacy_df = pl.DataFrame({
+        "datetime": [dt1],
+        "open": [10],
+        "high": [12],
+        "low": [9],
+        "close": [11],
+        "volume": [100],
+        "turnover": [1100],
+        "open_interest": [0],
+    })
+    assert all(legacy_df.schema[column] == pl.Int64 for column in NUMERIC_COLUMNS)
+    legacy_df.write_parquet(lab.daily_path / "A.SSE.parquet")
+
+    float_bar = BarData(
+        symbol="A",
+        exchange=Exchange.SSE,
+        datetime=dt2,
+        interval=Interval.DAILY,
+        open_price=11.5,
+        high_price=13.0,
+        low_price=10.5,
+        close_price=12.5,
+        volume=100.5,
+        turnover=1005.5,
+        open_interest=2.5,
+        gateway_name="DB",
+    )
+    lab.save_bar_data([float_bar])
+
+    upgraded_df = pl.read_parquet(lab.daily_path / "A.SSE.parquet")
+    for column in NUMERIC_COLUMNS:
+        assert upgraded_df.schema[column] == pl.Float64
+
+    loaded = lab.load_bar_data("A.SSE", Interval.DAILY, dt1, dt2)
+    assert len(loaded) == 2
+    assert loaded[0].close_price == 11.0
+    assert loaded[0].volume == 100.0
+    assert loaded[1].close_price == 12.5
+    assert loaded[1].volume == 100.5
+    assert loaded[1].turnover == 1005.5
+    assert loaded[1].open_interest == 2.5
+
+
+def test_save_bar_data_mixed_int_and_float_beyond_infer_length(tmp_path: Path) -> None:
+    lab = AlphaLab(str(tmp_path))
+    start = datetime(2025, 1, 1, 9, 30)
+    bars = [
+        BarData(
+            symbol="A",
+            exchange=Exchange.SSE,
+            datetime=start + timedelta(minutes=i),
+            interval=Interval.MINUTE,
+            open_price=10,
+            high_price=12,
+            low_price=9,
+            close_price=11,
+            volume=100,
+            turnover=1100,
+            open_interest=0,
+            gateway_name="DB",
+        )
+        for i in range(110)
+    ]
+    bars.append(
+        BarData(
+            symbol="A",
+            exchange=Exchange.SSE,
+            datetime=start + timedelta(minutes=110),
+            interval=Interval.MINUTE,
+            open_price=11.5,
+            high_price=12.5,
+            low_price=10.5,
+            close_price=12.0,
+            volume=100.5,
+            turnover=1005.5,
+            open_interest=3.5,
+            gateway_name="DB",
+        )
+    )
+
+    lab.save_bar_data(bars)
+
+    df = pl.read_parquet(lab.minute_path / "A.SSE.parquet")
+    assert len(df) == 111
+    for column in NUMERIC_COLUMNS:
+        assert df.schema[column] == pl.Float64
+    assert df["volume"][-1] == 100.5
+    assert df["turnover"][-1] == 1005.5
