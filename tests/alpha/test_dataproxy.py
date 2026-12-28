@@ -104,3 +104,26 @@ def test_dataproxy_between_proxy_comparisons() -> None:
     assert_int_data(x <= y, [1, 0, 1, 0])
     assert_int_data(x == y, [0, 0, 0, 0])
     assert_int_data(x != y, [1, 1, 1, 1])
+
+
+def test_dataproxy_comparisons_keep_missing_values() -> None:
+    """A comparison with NaN or null on either side is null."""
+    df = make_test_df().with_columns(
+        a=pl.Series([float("nan"), None, 1.0, 3.0]),
+        b=pl.Series([1.0, 1.0, float("nan"), 2.0]),
+    )
+    a = make_proxy(df, "a")
+    b = make_proxy(df, "b")
+
+    for result, last in [
+        (a > b, 1), (a >= b, 1), (a < b, 0), (a <= b, 0), (a == b, 0), (a != b, 1)
+    ]:
+        assert result.df["data"].dtype == pl.Int32
+        assert result.df["data"].to_list() == [None, None, None, last]
+
+    for result, tail in [
+        (a > 2, [0, 1]), (a >= 2, [0, 1]), (a < 2, [1, 0]),
+        (a <= 2, [1, 0]), (a == 3, [0, 1]), (a != 3, [1, 0])
+    ]:
+        assert result.df["data"].dtype == pl.Int32
+        assert result.df["data"].to_list() == [None, None, *tail]
