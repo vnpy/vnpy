@@ -669,7 +669,9 @@ class BacktestingEngine:
         """Match limit orders"""
         order: OrderData
         for order in list(self.active_limit_orders.values()):
-            bar: BarData = self.bars[order.vt_symbol]
+            bar: BarData | None = self.bars.get(order.vt_symbol)
+            if not bar:
+                continue
 
             long_cross_price: float = bar.low_price
             short_cross_price: float = bar.high_price
