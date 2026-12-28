@@ -8,7 +8,7 @@ import polars as pl
 
 from vnpy.trader.object import BarData, TradeData
 from vnpy.trader.constant import Direction
-from vnpy.trader.utility import round_to
+from vnpy.trader.utility import floor_to
 
 from vnpy.alpha import AlphaStrategy
 
@@ -43,6 +43,8 @@ class EquityDemoStrategy(AlphaStrategy):
         """K-line slice callback"""
         # Get the latest signals and sort them
         last_signal: pl.DataFrame = self.get_signal()
+        if last_signal.is_empty():
+            return
         last_signal = last_signal.sort("signal", descending=True)
 
         # Get position symbols and update holding days
@@ -65,7 +67,10 @@ class EquityDemoStrategy(AlphaStrategy):
                 sell_symbols.add(vt_symbol)                                         # Add it to sell list
 
         # Generate buy list
-        buyable_df: pl.DataFrame = last_signal.filter(~pl.col("vt_symbol").is_in(pos_symbols))  # Filter contracts available for purchase
+        buyable_df: pl.DataFrame = last_signal.filter(
+            ~pl.col("vt_symbol").is_in(pos_symbols)
+            & pl.col("vt_symbol").is_in(list(bars.keys()))
+        )                                                                                       # Filter contracts available for purchase
         buy_quantity: int = len(sell_symbols) + self.top_k - len(pos_symbols)                   # Calculate number of contracts to buy
         buy_symbols: list = list(buyable_df[:buy_quantity]["vt_symbol"])                        # Select buy contract code list
 
@@ -90,15 +95,16 @@ class EquityDemoStrategy(AlphaStrategy):
             cash += turnover - cost                                                     # Update available cash
 
         # Buy rebalancing
-        if buy_symbols:
+        if buy_symbols and cash > 0:
             buy_value: float = cash * self.cash_ratio / len(buy_symbols)        # Calculate investment amount per contract
 
             for vt_symbol in buy_symbols:
-                buy_price: float = bars[vt_symbol].close_price                  # Get current price of the contract
-                if not buy_price:
+                bar = bars.get(vt_symbol)                                       # Get current price of the contract
+                if not bar or bar.close_price <= 0:
                     continue
+                buy_price: float = bar.close_price
 
-                buy_volume: float = round_to(buy_value / buy_price, self.min_volume)    # Calculate volume to buy
+                buy_volume: float = floor_to(buy_value / buy_price, self.min_volume)    # Calculate volume to buy
 
                 self.set_target(vt_symbol, buy_volume)                          # Set target holding volume
 
