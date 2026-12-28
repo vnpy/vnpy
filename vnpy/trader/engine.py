@@ -860,12 +860,12 @@ class WechatEngine(BaseEngine):
 
             exc: WeixinError
             try:
-                self.last_ts = time.monotonic()
                 send_text(
                     self.creds,
                     self.user_id,
                     "\n".join(msgs),
                 )
+                self.last_ts = time.monotonic()
             except SessionExpired:
                 self.pending_msgs = msgs + self.pending_msgs
                 self.active = False

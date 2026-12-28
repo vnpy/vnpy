@@ -1,10 +1,14 @@
 import time
 from collections.abc import Callable
+from queue import Empty
+
+import pytest
 
 from vnpy.event import EventEngine
+from vnpy.trader import engine as engine_module
 from vnpy.trader.constant import Direction, Exchange, Offset, OrderType, Product
 from vnpy.trader.converter import OffsetConverter, PositionHolding
-from vnpy.trader.engine import BaseEngine, MainEngine, OmsEngine
+from vnpy.trader.engine import BaseEngine, MainEngine, OmsEngine, WechatEngine
 from vnpy.trader.gateway import BaseGateway
 from vnpy.trader.object import (
     CancelRequest,
@@ -13,6 +17,7 @@ from vnpy.trader.object import (
     PositionData,
     SubscribeRequest,
 )
+from vnpy.trader.wechat import Credentials, SessionExpired, WeixinError
 
 
 class FakeGateway(BaseGateway):
@@ -194,5 +199,140 @@ def test_send_order_keeps_one_gateway_order_when_conversion_splits() -> None:
         # 转换结果有两腿，send_order 仍只把原始请求交给网关一次。
         assert vt_orderid == "FAKE.1"
         assert gateway.orders == [request]
+    finally:
+        main_engine.close()
+
+
+def test_wechat_engine_does_not_update_last_ts_on_send_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    main_engine: MainEngine = MainEngine()
+    try:
+        wechat_engine: BaseEngine | None = main_engine.get_engine("wechat")
+        assert isinstance(wechat_engine, WechatEngine)
+        wechat_engine.creds = Credentials(bot_id="bot", token="token")
+        wechat_engine.user_id = "user"
+        wechat_engine.send_interval = 60
+
+        now: list[float] = [100.0]
+        calls: list[str] = []
+        last_ts_before_retry: list[float | None] = []
+        iterations: int = 0
+
+        def fake_send_text(creds: Credentials, user_id: str, text: str) -> None:
+            calls.append(text)
+            if len(calls) == 1:
+                raise WeixinError("network error")
+            wechat_engine.active = False
+
+        def fake_get(block: bool = True, timeout: float | None = None) -> str:
+            nonlocal iterations
+            if not block:
+                raise Empty
+            iterations += 1
+            if iterations == 2:
+                last_ts_before_retry.append(wechat_engine.last_ts)
+                now[0] = 101.0
+            elif iterations > 3:
+                wechat_engine.active = False
+            raise Empty
+
+        monkeypatch.setattr(engine_module.time, "monotonic", lambda: now[0])
+        monkeypatch.setattr(engine_module, "send_text", fake_send_text)
+        monkeypatch.setattr(wechat_engine.queue, "get", fake_get)
+
+        wechat_engine.pending_msgs.append("hello")
+        wechat_engine.active = True
+        wechat_engine.run()
+
+        assert last_ts_before_retry == [None]
+        assert calls == ["hello", "hello"]
+        assert wechat_engine.last_ts == 101.0
+        assert wechat_engine.pending_msgs == []
+    finally:
+        main_engine.close()
+
+
+def test_wechat_engine_preserves_prior_last_ts_on_error_and_throttles_after_success(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    main_engine: MainEngine = MainEngine()
+    try:
+        wechat_engine: BaseEngine | None = main_engine.get_engine("wechat")
+        assert isinstance(wechat_engine, WechatEngine)
+        wechat_engine.creds = Credentials(bot_id="bot", token="token")
+        wechat_engine.user_id = "user"
+        wechat_engine.send_interval = 60
+        wechat_engine.last_ts = 100.0
+
+        now: list[float] = [160.0]
+        calls: list[str] = []
+        last_ts_before_retry: list[float | None] = []
+        iterations: int = 0
+
+        def fake_send_text(creds: Credentials, user_id: str, text: str) -> None:
+            calls.append(text)
+            if len(calls) == 1:
+                raise WeixinError("temporary failure")
+
+        def fake_get(block: bool = True, timeout: float | None = None) -> str:
+            nonlocal iterations
+            if not block:
+                raise Empty
+            iterations += 1
+            if iterations == 2:
+                last_ts_before_retry.append(wechat_engine.last_ts)
+                now[0] = 161.0
+            elif iterations == 3:
+                now[0] = 170.0
+                return "second"
+            elif iterations >= 4:
+                wechat_engine.active = False
+            raise Empty
+
+        monkeypatch.setattr(engine_module.time, "monotonic", lambda: now[0])
+        monkeypatch.setattr(engine_module, "send_text", fake_send_text)
+        monkeypatch.setattr(wechat_engine.queue, "get", fake_get)
+
+        wechat_engine.pending_msgs.append("first")
+        wechat_engine.active = True
+        wechat_engine.run()
+
+        assert last_ts_before_retry == [100.0]
+        assert calls == ["first", "first"]
+        assert wechat_engine.last_ts == 161.0
+        assert wechat_engine.pending_msgs == ["second"]
+    finally:
+        main_engine.close()
+
+
+def test_wechat_engine_does_not_update_last_ts_on_session_expired(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    main_engine: MainEngine = MainEngine()
+    try:
+        wechat_engine: BaseEngine | None = main_engine.get_engine("wechat")
+        assert isinstance(wechat_engine, WechatEngine)
+        wechat_engine.creds = Credentials(bot_id="bot", token="token")
+        wechat_engine.user_id = "user"
+        wechat_engine.send_interval = 60
+
+        def fake_send_text(creds: Credentials, user_id: str, text: str) -> None:
+            raise SessionExpired("expired")
+
+        def fake_get(block: bool = True, timeout: float | None = None) -> str:
+            raise Empty
+
+        monkeypatch.setattr(engine_module.time, "monotonic", lambda: 200.0)
+        monkeypatch.setattr(engine_module, "send_text", fake_send_text)
+        monkeypatch.setattr(wechat_engine.queue, "get", fake_get)
+
+        wechat_engine.pending_msgs.append("hello")
+        wechat_engine.active = True
+        wechat_engine.run()
+
+        assert wechat_engine.last_ts is None
+        assert wechat_engine.active is False
+        assert wechat_engine.pending_msgs == ["hello"]
     finally:
         main_engine.close()
