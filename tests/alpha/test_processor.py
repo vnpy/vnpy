@@ -159,3 +159,86 @@ def test_drop_na_after_cs_zscore_removes_constant_cross_section() -> None:
 
     assert cleaned["datetime"].to_list() == [datetime(2025, 1, 2), datetime(2025, 1, 2)]
     assert np.all(np.isfinite(cleaned["label"].to_numpy()))
+
+
+def test_cs_norm_robust_zero_mad_all_equal() -> None:
+    """All-equal and single-asset cross-sections map to 0.0 without NaN."""
+    df = pl.DataFrame({
+        "datetime": [
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 3),
+        ],
+        "vt_symbol": ["a", "b", "c", "d", "a"],
+        "feature": [5.0, 5.0, 5.0, 5.0, 7.0],
+        "label": [1.0, 2.0, 3.0, 4.0, 5.0],
+    })
+
+    result = process_cs_norm(df, method="robust", names=["feature"])
+
+    assert result["feature"].to_list() == [0.0, 0.0, 0.0, 0.0, 0.0]
+    assert result["label"].equals(df["label"])
+
+
+def test_cs_norm_robust_zero_mad_majority_equal() -> None:
+    """Cross-sections where >50% share the median map median entries to 0.0 and outliers to +/-3.0."""
+    df = pl.DataFrame({
+        "datetime": [
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 3),
+            datetime(2025, 1, 3),
+            datetime(2025, 1, 3),
+            datetime(2025, 1, 3),
+            datetime(2025, 1, 3),
+            datetime(2025, 1, 3),
+        ],
+        "vt_symbol": ["a", "b", "c", "d", "e", "a", "b", "c", "d", "e", "f"],
+        "feature": [0.0, 0.0, 0.0, 1.0, -2.0, 5.0, 5.0, 5.0, 8.0, None, np.nan],
+        "label": [0.0] * 11,
+    })
+
+    result = process_cs_norm(df, method="robust", names=["feature"])
+
+    assert result["feature"].to_list() == [
+        0.0, 0.0, 0.0, 3.0, -3.0,
+        0.0, 0.0, 0.0, 3.0, None, None,
+    ]
+
+
+def test_cs_norm_robust_nonzero_mad_preserves_exact_values() -> None:
+    """Non-zero MAD cross-sections keep exact (x - median) / mad / 1.4826 values clipped to [-3, 3]."""
+    df = pl.DataFrame({
+        "datetime": [
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 3),
+            datetime(2025, 1, 3),
+            datetime(2025, 1, 3),
+        ],
+        "vt_symbol": ["a", "b", "c", "d", "e", "a", "b", "c"],
+        "feature": [1.0, 2.0, 3.0, 4.0, 100.0, 0.0, 1e-13, 2e-13],
+        "label": [0.0] * 8,
+    })
+
+    result = process_cs_norm(df, method="robust", names=["feature"])
+
+    expected = [
+        -2.0 / 1.0 / 1.4826,
+        -1.0 / 1.0 / 1.4826,
+        0.0,
+        1.0 / 1.0 / 1.4826,
+        3.0,
+        -1.0 / 1.4826,
+        0.0,
+        1.0 / 1.4826,
+    ]
+    np.testing.assert_allclose(result["feature"].to_numpy(), expected, rtol=1e-12, atol=0.0)
