@@ -80,7 +80,7 @@ class PositionHolding:
         """
         gateway_name: str
         orderid: str
-        gateway_name, orderid = vt_orderid.split(".")
+        gateway_name, orderid = vt_orderid.split(".", 1)
 
         order: OrderData = req.create_order_data(orderid, gateway_name)
         self.update_order(order)

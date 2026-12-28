@@ -330,3 +330,61 @@ def test_calculate_frozen_close_fills_today_then_yesterday() -> None:
     assert holding.long_td_frozen == 2
     assert holding.long_yd_frozen == 2
     assert holding.long_pos_frozen == 4
+
+
+def test_update_order_request_supports_dotted_orderid() -> None:
+    holding: PositionHolding = PositionHolding(make_contract(Exchange.SHFE))
+    holding.short_td = 5
+    holding.short_pos = 5
+
+    req: OrderRequest = make_request(
+        Exchange.SHFE,
+        Direction.LONG,
+        2,
+        Offset.CLOSETODAY,
+    )
+    holding.update_order_request(req, "CTP.123.456")
+
+    assert "CTP.123.456" in holding.active_orders
+    order: OrderData = holding.active_orders["CTP.123.456"]
+    assert order.gateway_name == "CTP"
+    assert order.orderid == "123.456"
+    assert order.vt_orderid == "CTP.123.456"
+    assert holding.short_td_frozen == 2
+    assert holding.short_pos_frozen == 2
+
+
+def test_offset_converter_update_order_request_with_multi_dot_orderid() -> None:
+    contract: ContractData = make_contract(Exchange.DCE)
+    converter: OffsetConverter = OffsetConverter(ContractBook(contract))
+    holding: PositionHolding | None = converter.get_position_holding(contract.vt_symbol)
+    assert holding is not None
+    holding.short_td = 4
+    holding.short_pos = 4
+
+    req: OrderRequest = make_request(Exchange.DCE, Direction.LONG, 3, Offset.CLOSE)
+    converter.update_order_request(req, "IB.1.2.3")
+
+    assert "IB.1.2.3" in holding.active_orders
+    order: OrderData = holding.active_orders["IB.1.2.3"]
+    assert order.gateway_name == "IB"
+    assert order.orderid == "1.2.3"
+    assert holding.short_td_frozen == 3
+    assert holding.short_pos_frozen == 3
+
+    cancelled: OrderData = OrderData(
+        gateway_name="IB",
+        symbol="rb2410",
+        exchange=Exchange.DCE,
+        orderid="1.2.3",
+        direction=Direction.LONG,
+        offset=Offset.CLOSE,
+        volume=3,
+        traded=0,
+        status=Status.CANCELLED,
+    )
+    converter.update_order(cancelled)
+
+    assert "IB.1.2.3" not in holding.active_orders
+    assert holding.short_td_frozen == 0
+    assert holding.short_pos_frozen == 0
