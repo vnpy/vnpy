@@ -38,6 +38,11 @@ class DataProxy:
 
         return cast(pl.Series, value)
 
+    @staticmethod
+    def _comparable(series: pl.Series) -> pl.Series:
+        """Turn NaN into null, because Polars orders NaN above every number."""
+        return series.fill_nan(None)
+
     def _comparison_series(self, value: object) -> pl.Series:
         """Normalize comparison results to an Int32 series."""
         if isinstance(value, pl.Series):
@@ -159,49 +164,49 @@ class DataProxy:
     def __gt__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Greater than comparison"""
         if isinstance(other, DataProxy):
-            s: object = self.df["data"] > other.df["data"]
+            s: object = self._comparable(self.df["data"]) > self._comparable(other.df["data"])
         else:
-            s = self.df["data"] > other
+            s = self._comparable(self.df["data"]) > other
         return self.result(self._comparison_series(s))
 
     def __ge__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Greater than or equal comparison"""
         if isinstance(other, DataProxy):
-            s: object = self.df["data"] >= other.df["data"]
+            s: object = self._comparable(self.df["data"]) >= self._comparable(other.df["data"])
         else:
-            s = self.df["data"] >= other
+            s = self._comparable(self.df["data"]) >= other
         return self.result(self._comparison_series(s))
 
     def __lt__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Less than comparison"""
         if isinstance(other, DataProxy):
-            s: object = self.df["data"] < other.df["data"]
+            s: object = self._comparable(self.df["data"]) < self._comparable(other.df["data"])
         else:
-            s = self.df["data"] < other
+            s = self._comparable(self.df["data"]) < other
         return self.result(self._comparison_series(s))
 
     def __le__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Less than or equal comparison"""
         if isinstance(other, DataProxy):
-            s: object = self.df["data"] <= other.df["data"]
+            s: object = self._comparable(self.df["data"]) <= self._comparable(other.df["data"])
         else:
-            s = self.df["data"] <= other
+            s = self._comparable(self.df["data"]) <= other
         return self.result(self._comparison_series(s))
 
     def __eq__(self, other: Union["DataProxy", Real]) -> "DataProxy":  # type: ignore[override]
         """Equal comparison"""
         if isinstance(other, DataProxy):
-            s: object = self.df["data"] == other.df["data"]
+            s: object = self._comparable(self.df["data"]) == self._comparable(other.df["data"])
         else:
-            s = self.df["data"] == other
+            s = self._comparable(self.df["data"]) == other
         return self.result(self._comparison_series(s))
 
     def __ne__(self, other: Union["DataProxy", Real]) -> "DataProxy":  # type: ignore[override]
         """Not equal comparison"""
         if isinstance(other, DataProxy):
-            s: object = self.df["data"] != other.df["data"]
+            s: object = self._comparable(self.df["data"]) != self._comparable(other.df["data"])
         else:
-            s = self.df["data"] != other
+            s = self._comparable(self.df["data"]) != other
         return self.result(self._comparison_series(s))
 
 
