@@ -120,12 +120,16 @@ def quesval2(threshold: DataProxy, feature1: DataProxy, feature2: DataProxy | fl
 
 def pow1(base: DataProxy, exponent: float) -> DataProxy:
     """Safe power operation for DataProxy (handles negative base values)"""
+    data: pl.Expr = pl.col("data")
     df: pl.DataFrame = base.df.with_columns(
-        pl.when(pl.col("data") > 0)
-        .then(pl.col("data").pow(exponent))
-        .when(pl.col("data") < 0)
-        .then(pl.lit(-1) * pl.col("data").abs().pow(exponent))
-        .otherwise(0)
+        pl.when(data.is_nan())
+        .then(data)
+        .when(data > 0)
+        .then(data.pow(exponent))
+        .when(data < 0)
+        .then(pl.lit(-1) * data.abs().pow(exponent))
+        .when(data == 0)
+        .then(0.0)
         .alias("data")
     )
 
