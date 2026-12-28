@@ -154,6 +154,7 @@ class MlpModel(AlphaModel):
         # Initialize training state
         early_stop_count: int = 0           # Number of steps without performance improvement
         train_loss: float = 0               # Current training loss
+        eval_batch_count: int = 0           # Number of training steps since last evaluation
         best_valid_score: float = np.inf    # Best validation loss
         best_params: dict[str, torch.Tensor] | None = None                  # Best model parameters
 
@@ -170,6 +171,7 @@ class MlpModel(AlphaModel):
             # Train one batch
             batch_loss: float = self._train_step(train_valid_data, train_samples)
             train_loss += batch_loss
+            eval_batch_count += 1
 
             # Periodically evaluate the model
             if step % self.eval_steps == 0 or step == self.n_epochs:
@@ -179,9 +181,11 @@ class MlpModel(AlphaModel):
                     step,
                     train_loss,
                     early_stop_count,
-                    best_valid_score
+                    best_valid_score,
+                    eval_batch_count
                 )
                 train_loss = 0
+                eval_batch_count = 0
 
         # Mark model as trained
         self.fitted = True
@@ -225,13 +229,15 @@ class MlpModel(AlphaModel):
         step: int,
         train_loss: float,
         early_stop_count: int,
-        best_valid_score: float
+        best_valid_score: float,
+        eval_batch_count: int | None = None
     ) -> tuple[int, float, dict[str, torch.Tensor] | None]:
         """
         Score validation, reset the early-stop count when loss improves, and return that count, the best loss, and the new state dict if it improved.
         """
         early_stop_count += 1
-        train_loss /= self.eval_steps
+        loss_steps: int = self.eval_steps if eval_batch_count is None else eval_batch_count
+        train_loss /= loss_steps
 
         # Evaluate model on validation set
         with torch.no_grad():
