@@ -55,6 +55,7 @@ class RpcClient:
         self._lock: threading.Lock = threading.Lock()
 
         self._last_received_ping: float = time()
+        self._req_address: str = ""
 
     @lru_cache(100)  # noqa
     def __getattr__(self, name: str) -> Any:
@@ -79,6 +80,7 @@ class RpcClient:
                 # Timeout reached without any data
                 n: int = self._socket_req.poll(timeout)
                 if not n:
+                    self._reset_req_socket()
                     msg: str = f"Timeout of {timeout}ms reached for {req}"
                     raise RemoteException(msg)
 
@@ -92,6 +94,19 @@ class RpcClient:
 
         return dorpc
 
+    def _reset_req_socket(self) -> None:
+        """
+        Reset REQ socket after timeout to clear ZMQ send-recv EFSM state.
+        """
+        self._socket_req.close(linger=0)
+
+        self._socket_req = self._context.socket(zmq.REQ)
+        self._socket_req.setsockopt(zmq.TCP_KEEPALIVE, 1)
+        self._socket_req.setsockopt(zmq.TCP_KEEPALIVE_IDLE, 60)
+
+        if self._req_address:
+            self._socket_req.connect(self._req_address)
+
     def start(
         self,
         req_address: str,
@@ -104,6 +119,7 @@ class RpcClient:
             return
 
         # Connect zmq port
+        self._req_address = req_address
         self._socket_req.connect(req_address)
         self._socket_sub.connect(sub_address)
 
