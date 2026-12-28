@@ -57,28 +57,20 @@ def process_cs_norm(
                 )
             )
 
+            mad: pl.Expr = pl.col(col).abs().median().over("datetime")
             df = df.with_columns(
-                df.select(
-                    pl.col(col).abs().median().over("datetime").alias("mad"),
-                )
+                (pl.col(col) / mad / 1.4826).clip(-3, 3).alias(col)
             )
-
-            df = df.with_columns(
-                (pl.col(col) / pl.col("mad") / 1.4826).clip(-3, 3).alias(col)
-            ).drop(["mad"])
     # Z-Score method
     else:
         for col in names:
-            df = df.with_columns(
-                _df.select(
-                    pl.col(col).mean().over("datetime").alias("mean"),
-                    pl.col(col).std().over("datetime").alias("std"),
-                )
+            stats: pl.DataFrame = _df.select(
+                pl.col(col).mean().over("datetime").alias("mean"),
+                pl.col(col).std().over("datetime").alias("std"),
             )
-
             df = df.with_columns(
-                ((pl.col(col) - pl.col("mean")) / pl.col("std")).alias(col)
-            ).drop(["mean", "std"])
+                ((pl.col(col) - stats["mean"]) / stats["std"]).alias(col)
+            )
 
     return df
 
@@ -117,17 +109,18 @@ def process_ts_norm(
 
     name: str
     for name in df.columns[2:]:
-        df = df.with_columns(
+        stats: pl.DataFrame = df.select(
+            pl.col(name).alias("value"),
             pl.lit(np.nanmean(_df[name])).alias("mean"),
             pl.lit(np.nanstd(_df[name])).alias("std"),
         )
-
-        df = df.with_columns(
+        normalized: pl.DataFrame = stats.select(
             pl.when(pl.col("std") == 0)
-            .then(pl.col(name))
-            .otherwise(((pl.col(name) - pl.col("mean")) / pl.col("std")).cast(pl.Float64))
+            .then(pl.col("value"))
+            .otherwise(((pl.col("value") - pl.col("mean")) / pl.col("std")).cast(pl.Float64))
             .alias(name)
-        ).drop(["mean", "std"])
+        )
+        df = df.with_columns(normalized)
 
     return df
 
