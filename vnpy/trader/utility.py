@@ -206,8 +206,17 @@ class BarGenerator:
         self.last_tick: TickData | None = None
 
         self.daily_end: time | None = daily_end
+        if self.interval not in {Interval.MINUTE, Interval.HOUR, Interval.DAILY}:
+            raise ValueError(f"Unsupported interval: {self.interval}")
+
         if self.interval == Interval.DAILY and not self.daily_end:
             raise RuntimeError(_("合成日K线必须传入每日收盘时间"))
+
+        if self.window < 0:
+            raise ValueError(f"Window must be non-negative: {self.window}")
+
+        if self.on_window_bar and self.interval != Interval.DAILY and self.window <= 0:
+            raise ValueError(f"Window must be greater than 0: {self.window}")
 
     def update_tick(self, tick: TickData) -> None:
         """
@@ -274,11 +283,17 @@ class BarGenerator:
         Update 1 minute bar into generator
         """
         if self.interval == Interval.MINUTE:
+            if self.window <= 0:
+                raise ValueError(f"Window must be greater than 0: {self.window}")
             self.update_bar_minute_window(bar)
         elif self.interval == Interval.HOUR:
+            if self.window <= 0:
+                raise ValueError(f"Window must be greater than 0: {self.window}")
             self.update_bar_hour_window(bar)
-        else:
+        elif self.interval == Interval.DAILY:
             self.update_bar_daily_window(bar)
+        else:
+            raise ValueError(f"Unsupported interval: {self.interval}")
 
     def update_bar_minute_window(self, bar: BarData) -> None:
         """
