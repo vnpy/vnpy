@@ -80,8 +80,10 @@ class AlphaDataset:
 
         if expression is not None:
             self.feature_expressions[name] = expression
+            self.feature_results.pop(name, None)
         elif result is not None:
             self.feature_results[name] = result
+            self.feature_expressions.pop(name, None)
 
     def set_label(self, expression: str) -> None:
         """
