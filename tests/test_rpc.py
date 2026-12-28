@@ -1,4 +1,7 @@
+import importlib
 import pickle
+import signal
+import threading
 import time
 from collections.abc import Callable
 from typing import Any, NoReturn
@@ -7,6 +10,7 @@ import pytest
 import zmq
 
 from vnpy.rpc import RpcClient, RpcServer
+from vnpy.rpc import common as rpc_common
 from vnpy.rpc.client import RemoteException
 from vnpy.rpc.common import HEARTBEAT_TOPIC
 
@@ -148,3 +152,35 @@ def test_publish_pickling_error_does_not_block_later_messages() -> None:
         )
     finally:
         _shutdown(server, client, "tick")
+
+
+def test_import_rpc_common_in_non_main_thread() -> None:
+    errors: list[BaseException] = []
+
+    def reload_in_worker() -> None:
+        try:
+            importlib.reload(rpc_common)
+        except BaseException as exc:
+            errors.append(exc)
+
+    thread: threading.Thread = threading.Thread(target=reload_in_worker)
+    thread.start()
+    thread.join()
+
+    assert errors == []
+    assert rpc_common.HEARTBEAT_TOPIC == HEARTBEAT_TOPIC
+
+
+def test_reload_rpc_common_in_main_thread_sets_sigint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[int, object]] = []
+
+    def fake_signal(signum: int, handler: object) -> object:
+        calls.append((signum, handler))
+        return signal.SIG_DFL
+
+    monkeypatch.setattr(signal, "signal", fake_signal)
+    importlib.reload(rpc_common)
+
+    assert calls == [(signal.SIGINT, signal.SIG_DFL)]
