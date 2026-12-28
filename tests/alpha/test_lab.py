@@ -89,3 +89,56 @@ def test_load_bar_df_unsorted_bars(tmp_path: Path) -> None:
     assert df is not None
     assert df["datetime"].to_list() == dates
     assert df["close"].to_list() == [1.0, 2.0]
+
+
+def test_load_bar_df_missing_symbols_returns_none(tmp_path: Path) -> None:
+    lab = AlphaLab(str(tmp_path))
+
+    df = lab.load_bar_df(
+        ["MISSING1.SSE", "MISSING2.SSE"],
+        Interval.DAILY,
+        datetime(2025, 1, 1),
+        datetime(2025, 1, 5),
+        0,
+    )
+
+    assert df is None
+
+
+def test_load_bar_df_out_of_range_returns_none(tmp_path: Path) -> None:
+    lab = AlphaLab(str(tmp_path))
+    bar = BarData(
+        symbol="A",
+        exchange=Exchange.SSE,
+        datetime=datetime(2025, 1, 1),
+        interval=Interval.DAILY,
+        open_price=10.0,
+        high_price=10.0,
+        low_price=10.0,
+        close_price=10.0,
+        volume=1.0,
+        turnover=10.0,
+        gateway_name="DB",
+    )
+    lab.save_bar_data([bar])
+
+    assert (
+        lab.load_bar_df(
+            ["A.SSE"],
+            Interval.DAILY,
+            datetime(2025, 2, 1),
+            datetime(2025, 2, 5),
+            0,
+        )
+        is None
+    )
+    assert (
+        lab.load_bar_df(
+            ["MISSING.SSE", "A.SSE"],
+            Interval.DAILY,
+            datetime(2025, 2, 1),
+            datetime(2025, 2, 5),
+            0,
+        )
+        is None
+    )

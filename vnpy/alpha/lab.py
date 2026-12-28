@@ -242,6 +242,9 @@ class AlphaLab:
             # Cache in list
             dfs.append(df)
 
+        if not dfs:
+            return None
+
         # Concatenate results
         result_df: pl.DataFrame = pl.concat(dfs)
         return result_df
