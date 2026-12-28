@@ -154,24 +154,30 @@ class PositionHolding:
                 elif order.offset == Offset.CLOSEYESTERDAY:
                     self.short_yd_frozen += frozen
                 elif order.offset == Offset.CLOSE:
-                    self.short_td_frozen += frozen
+                    if order.exchange in {Exchange.SHFE, Exchange.INE}:
+                        self.short_yd_frozen += frozen
+                    else:
+                        self.short_td_frozen += frozen
 
-                    if self.short_td_frozen > self.short_td:
-                        self.short_yd_frozen += (self.short_td_frozen
-                                                 - self.short_td)
-                        self.short_td_frozen = self.short_td
+                        if self.short_td_frozen > self.short_td:
+                            self.short_yd_frozen += (self.short_td_frozen
+                                                     - self.short_td)
+                            self.short_td_frozen = self.short_td
             elif order.direction == Direction.SHORT:
                 if order.offset == Offset.CLOSETODAY:
                     self.long_td_frozen += frozen
                 elif order.offset == Offset.CLOSEYESTERDAY:
                     self.long_yd_frozen += frozen
                 elif order.offset == Offset.CLOSE:
-                    self.long_td_frozen += frozen
+                    if order.exchange in {Exchange.SHFE, Exchange.INE}:
+                        self.long_yd_frozen += frozen
+                    else:
+                        self.long_td_frozen += frozen
 
-                    if self.long_td_frozen > self.long_td:
-                        self.long_yd_frozen += (self.long_td_frozen
-                                                - self.long_td)
-                        self.long_td_frozen = self.long_td
+                        if self.long_td_frozen > self.long_td:
+                            self.long_yd_frozen += (self.long_td_frozen
+                                                    - self.long_td)
+                            self.long_td_frozen = self.long_td
 
         self.sum_pos_frozen()
 

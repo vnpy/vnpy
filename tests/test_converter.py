@@ -330,3 +330,113 @@ def test_calculate_frozen_close_fills_today_then_yesterday() -> None:
     assert holding.long_td_frozen == 2
     assert holding.long_yd_frozen == 2
     assert holding.long_pos_frozen == 4
+
+
+def test_calculate_frozen_shfe_close_freezes_yesterday_only() -> None:
+    # 上期所 Offset.CLOSE 挂单只冻结昨仓，不占用今仓，也不溢出到今仓。
+    holding: PositionHolding = PositionHolding(make_contract(Exchange.SHFE))
+    holding.short_td = 4
+    holding.short_yd = 6
+    holding.short_pos = 10
+    holding.long_td = 4
+    holding.long_yd = 2
+    holding.long_pos = 6
+
+    long_close: OrderData = OrderData(
+        gateway_name="FAKE",
+        symbol="rb2410",
+        exchange=Exchange.SHFE,
+        orderid="1",
+        direction=Direction.LONG,
+        offset=Offset.CLOSE,
+        volume=5,
+        traded=2,
+        status=Status.PARTTRADED,
+    )
+    short_close: OrderData = OrderData(
+        gateway_name="FAKE",
+        symbol="rb2410",
+        exchange=Exchange.SHFE,
+        orderid="2",
+        direction=Direction.SHORT,
+        offset=Offset.CLOSE,
+        volume=5,
+        traded=0,
+        status=Status.NOTTRADED,
+    )
+    holding.update_order(long_close)
+    holding.update_order(short_close)
+
+    assert holding.short_td_frozen == 0
+    assert holding.short_yd_frozen == 3
+    assert holding.short_pos_frozen == 3
+
+    assert holding.long_td_frozen == 0
+    assert holding.long_yd_frozen == 2
+    assert holding.long_pos_frozen == 2
+
+
+def test_calculate_frozen_ine_close_freezes_yesterday_only() -> None:
+    # 能源中心与上期所一致，Offset.CLOSE 挂单只冻结昨仓。
+    holding: PositionHolding = PositionHolding(make_contract(Exchange.INE))
+    holding.short_td = 3
+    holding.short_yd = 5
+    holding.short_pos = 8
+    holding.long_td = 3
+    holding.long_yd = 5
+    holding.long_pos = 8
+
+    long_close: OrderData = OrderData(
+        gateway_name="FAKE",
+        symbol="rb2410",
+        exchange=Exchange.INE,
+        orderid="1",
+        direction=Direction.LONG,
+        offset=Offset.CLOSE,
+        volume=2,
+        traded=0,
+        status=Status.NOTTRADED,
+    )
+    short_close: OrderData = OrderData(
+        gateway_name="FAKE",
+        symbol="rb2410",
+        exchange=Exchange.INE,
+        orderid="2",
+        direction=Direction.SHORT,
+        offset=Offset.CLOSE,
+        volume=4,
+        traded=0,
+        status=Status.NOTTRADED,
+    )
+    holding.update_order(long_close)
+    holding.update_order(short_close)
+
+    assert holding.short_td_frozen == 0
+    assert holding.short_yd_frozen == 2
+    assert holding.short_pos_frozen == 2
+
+    assert holding.long_td_frozen == 0
+    assert holding.long_yd_frozen == 4
+    assert holding.long_pos_frozen == 4
+
+
+def test_shfe_active_close_order_leaves_today_available_for_conversion() -> None:
+    converter: OffsetConverter = shfe_converter(today=4, yesterday=6)
+    active_close: OrderData = OrderData(
+        gateway_name="FAKE",
+        symbol="rb2410",
+        exchange=Exchange.SHFE,
+        orderid="1",
+        direction=Direction.LONG,
+        offset=Offset.CLOSE,
+        volume=3,
+        traded=0,
+        status=Status.NOTTRADED,
+    )
+    converter.update_order(active_close)
+
+    request: OrderRequest = make_request(Exchange.SHFE, Direction.LONG, 6)
+    assert order_parts(converter.convert_order_request(request, lock=False)) == [
+        (Offset.CLOSETODAY, 4),
+        (Offset.CLOSEYESTERDAY, 2),
+    ]
