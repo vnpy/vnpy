@@ -475,12 +475,26 @@ class BacktestingEngine:
     def show_performance(self, benchmark_symbol: str) -> None:
         """Display performance metrics"""
         # Load benchmark prices
-        benchmark_bars: list[BarData] = self.lab.load_bar_data(benchmark_symbol, self.interval, self.start, self.end)
+        benchmark_bars: list[BarData] = self.lab.load_bar_data(
+            benchmark_symbol, self.interval, self.start, self.end
+        )
+        if not benchmark_bars:
+            logger.warning(f"找不到基准合约{benchmark_symbol}的历史数据，无法展示绩效图表")
+            return
 
-        benchmark_prices: list[float] = []
+        # Aggregate benchmark bars to daily closing prices (last bar per date)
+        benchmark_daily_prices: dict[date, float] = {}
         bar: BarData
-        for bar in benchmark_bars:
-            benchmark_prices.append(bar.close_price)
+        for bar in sorted(benchmark_bars, key=lambda b: b.datetime):
+            benchmark_daily_prices[bar.datetime.date()] = bar.close_price
+
+        benchmark_df: pl.DataFrame = pl.DataFrame(
+            {
+                "date": list(benchmark_daily_prices.keys()),
+                "benchmark_price": list(benchmark_daily_prices.values()),
+            },
+            schema={"date": pl.Date, "benchmark_price": pl.Float64},
+        )
 
         # Use the same opening balance for gross returns, costs and turnover.
         opening_balance: pl.Expr = pl.col("balance").shift(1, fill_value=self.capital)
@@ -488,19 +502,23 @@ class BacktestingEngine:
 
         # Calculate strategy performance
         performance_df: pl.DataFrame = (
-            self.daily_df.with_columns(
+            self.daily_df.join(
+                benchmark_df,
+                on="date",
+                how="left",
+                maintain_order="left",
+            ).with_columns(
                 # Cumulative return
                 cumulative_return=(pl.col("total_pnl") / opening_balance).cum_sum(),
                 # Cumulative cost
                 cumulative_cost=(pl.col("commission") / opening_balance).cum_sum(),
-                turnover_ratio=pl.col("turnover") / opening_balance
+                turnover_ratio=pl.col("turnover") / opening_balance,
+                # Forward-fill missing benchmark dates after left join
+                benchmark_price=benchmark_price.forward_fill(),
             ).with_columns(
-                # Benchmark price
-                benchmark_price=pl.Series(values=benchmark_prices, dtype=pl.Float64)
-            ).with_columns(
-                # The first benchmark close is the base for subsequent returns.
+                # The first available benchmark close is the base for subsequent returns.
                 benchmark_return=(
-                    benchmark_price / benchmark_price.shift(1, fill_value=benchmark_price.first()) - 1
+                    benchmark_price / benchmark_price.shift(1).fill_null(benchmark_price) - 1
                 ).cum_sum()
             ).with_columns(
                 # Excess return
