@@ -1,4 +1,5 @@
 import pickle
+import threading
 import time
 from collections.abc import Callable
 from typing import Any, NoReturn
@@ -148,3 +149,70 @@ def test_publish_pickling_error_does_not_block_later_messages() -> None:
         )
     finally:
         _shutdown(server, client, "tick")
+
+
+def test_remote_call_timeout_resets_req_socket_and_recovers() -> None:
+    release_slow: threading.Event = threading.Event()
+
+    def slow() -> str:
+        release_slow.wait(timeout=5)
+        return "stale"
+
+    def add(a: int, b: int) -> int:
+        return a + b
+
+    server: RpcServer = _prepare_server()
+    server.register(slow)
+    server.register(add)
+    server.start("tcp://127.0.0.1:0", "tcp://127.0.0.1:0")
+    client: RecordingClient = _connect(server, "")
+    try:
+        old_socket: zmq.Socket = client._socket_req
+
+        with pytest.raises(RemoteException, match="Timeout of 50ms"):
+            client.slow(timeout=50)
+
+        assert old_socket.closed
+        assert client._socket_req is not old_socket
+        assert client._socket_req.getsockopt(zmq.TCP_KEEPALIVE) == 1
+        assert client._socket_req.getsockopt(zmq.TCP_KEEPALIVE_IDLE) == 60
+
+        release_slow.set()
+        assert client.add(2, 3, timeout=3000) == 5
+        assert client.add(10, 20, timeout=3000) == 30
+    finally:
+        release_slow.set()
+        if not client._socket_req.closed:
+            client._socket_req.setsockopt(zmq.LINGER, 0)
+        _shutdown(server, client, "")
+
+
+def test_remote_call_recovers_after_consecutive_timeouts() -> None:
+    release_slow: threading.Event = threading.Event()
+
+    def slow() -> str:
+        release_slow.wait(timeout=5)
+        return "stale"
+
+    def ping(value: str) -> str:
+        return value
+
+    server: RpcServer = _prepare_server()
+    server.register(slow)
+    server.register(ping)
+    server.start("tcp://127.0.0.1:0", "tcp://127.0.0.1:0")
+    client: RecordingClient = _connect(server, "")
+    try:
+        with pytest.raises(RemoteException, match="Timeout of 50ms"):
+            client.slow(timeout=50)
+
+        with pytest.raises(RemoteException, match="Timeout of 50ms"):
+            client.slow(timeout=50)
+
+        release_slow.set()
+        assert client.ping("ok", timeout=3000) == "ok"
+    finally:
+        release_slow.set()
+        if not client._socket_req.closed:
+            client._socket_req.setsockopt(zmq.LINGER, 0)
+        _shutdown(server, client, "")
