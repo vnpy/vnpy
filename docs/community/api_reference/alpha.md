@@ -184,6 +184,7 @@ def process_ts_norm(
     df: pl.DataFrame,
     fit_start_time: datetime | str | None = None,
     fit_end_time: datetime | str | None = None,
+    names: list[str] | None = None,
 ) -> pl.DataFrame
 def process_robust_zscore_norm(
     df: pl.DataFrame,
@@ -202,7 +203,7 @@ def process_robust_zscore_norm(
 | `process_drop_feature` | 删除指定名称的特征列 |
 | `process_cs_norm` | 按时间截面标准化（`method`支持`"zscore"`与`"robust"`） |
 | `process_cs_rank_norm` | 按时间截面逐列排名，并列取平均名次，分母为该列非缺失样本数。NaN 和 `null` 不参与排名 |
-| `process_ts_norm` | 基于指定时间段统计均值与标准差，对数据列（含特征列与标签列）做时序Z-Score标准化 |
+| `process_ts_norm` | 基于指定时间段统计均值与标准差，对指定列做时序Z-Score标准化（默认仅处理特征列，不含标签列；处理标签列需显式传入`names=["label"]`） |
 | `process_robust_zscore_norm` | 基于指定时间段中位数与MAD做稳健Z-Score标准化，`clip_outlier=True`时截断`[-3, 3]`之外的极值 |
 
 ---

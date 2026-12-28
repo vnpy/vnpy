@@ -105,9 +105,13 @@ def process_replace_inf(df: pl.DataFrame) -> pl.DataFrame:
 def process_ts_norm(
     df: pl.DataFrame,
     fit_start_time: datetime | str | None = None,
-    fit_end_time: datetime | str | None = None
+    fit_end_time: datetime | str | None = None,
+    names: list[str] | None = None
 ) -> pl.DataFrame:
     """Time-series normalization"""
+    if names is None:
+        names = df.columns[2:-1]
+
     _df: pl.DataFrame = df.fill_nan(None)
 
     if fit_start_time and fit_end_time:
@@ -116,7 +120,7 @@ def process_ts_norm(
         _df = _df.filter((pl.col("datetime") >= fit_start_time) & (pl.col("datetime") <= fit_end_time))
 
     name: str
-    for name in df.columns[2:]:
+    for name in names:
         df = df.with_columns(
             pl.lit(np.nanmean(_df[name])).alias("mean"),
             pl.lit(np.nanstd(_df[name])).alias("std"),
