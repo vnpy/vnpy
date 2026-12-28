@@ -4,7 +4,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from vnpy.alpha.dataset.ts_function import ts_cov
+from vnpy.alpha.dataset.ts_function import ts_cov, ts_quantile
 from vnpy.alpha.dataset.utility import DataProxy, calculate_by_expression
 
 
@@ -119,3 +119,55 @@ def test_ts_cov_rejects_duplicate_observations() -> None:
         ts_cov(feature, repeated, 2)
     with pytest.raises(pl.exceptions.ComputeError):
         ts_cov(repeated, feature, 2)
+
+
+@pytest.mark.parametrize("dtype", [pl.Int64, pl.Int32])
+def test_ts_quantile_preserves_fractional_values_for_integer_inputs(
+    dtype: pl.DataType,
+) -> None:
+    dates = [datetime(2025, 1, 1) + timedelta(days=i) for i in range(4)]
+    df: pl.DataFrame = pl.DataFrame({
+        "datetime": dates + dates,
+        "vt_symbol": ["A.LOCAL"] * 4 + ["B.LOCAL"] * 4,
+        "volume": pl.Series([1, 2, 3, 4, 0, 1, 0, 1], dtype=dtype),
+    })
+    feature: DataProxy = DataProxy(df)
+
+    median: pl.Series = ts_quantile(feature, 2, 0.5).df["data"]
+    assert median.dtype == pl.Float64
+    np.testing.assert_allclose(
+        median.to_numpy(),
+        [np.nan, 1.5, 2.5, 3.5, np.nan, 0.5, 0.5, 0.5],
+    )
+
+    q25: pl.Series = ts_quantile(feature, 4, 0.25).df["data"]
+    assert q25.dtype == pl.Float64
+    np.testing.assert_allclose(
+        q25.to_numpy(),
+        [np.nan, np.nan, np.nan, 1.75, np.nan, np.nan, np.nan, 0.0],
+    )
+
+    q80: pl.Series = calculate_by_expression(df, "ts_quantile(volume, 2, 0.8)")["data"]
+    assert q80.dtype == pl.Float64
+    np.testing.assert_allclose(
+        q80.to_numpy(),
+        [np.nan, 1.8, 2.8, 3.8, np.nan, 0.8, 0.8, 0.8],
+    )
+
+
+@pytest.mark.parametrize("dtype", [pl.Float64, pl.Float32])
+def test_ts_quantile_preserves_float_dtypes(dtype: pl.DataType) -> None:
+    df: pl.DataFrame = pl.DataFrame({
+        "datetime": [datetime(2025, 1, 1) + timedelta(days=i) for i in range(4)],
+        "vt_symbol": ["A.LOCAL"] * 4,
+        "price": pl.Series([1.0, 2.0, 3.0, 4.0], dtype=dtype),
+    })
+    feature: DataProxy = DataProxy(df)
+
+    median: pl.Series = ts_quantile(feature, 2, 0.5).df["data"]
+    assert median.dtype == dtype
+    np.testing.assert_allclose(median.to_numpy(), [np.nan, 1.5, 2.5, 3.5])
+
+    q25: pl.Series = ts_quantile(feature, 4, 0.25).df["data"]
+    assert q25.dtype == dtype
+    np.testing.assert_allclose(q25.to_numpy(), [np.nan, np.nan, np.nan, 1.75])
