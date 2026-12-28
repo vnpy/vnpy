@@ -148,3 +148,40 @@ def test_publish_pickling_error_does_not_block_later_messages() -> None:
         )
     finally:
         _shutdown(server, client, "tick")
+
+
+def test_malformed_request_returns_error_and_keeps_server_alive() -> None:
+    def add(a: int, b: int) -> int:
+        return a + b
+
+    server: RpcServer = _prepare_server()
+    server.register(add)
+    server.start("tcp://127.0.0.1:0", "tcp://127.0.0.1:0")
+    client: RecordingClient = _connect(server, "")
+
+    ctx: zmq.Context = zmq.Context()
+    raw_req: zmq.Socket = ctx.socket(zmq.REQ)
+    raw_req.setsockopt(zmq.LINGER, 0)
+    raw_req.connect(server._socket_rep.getsockopt_string(zmq.LAST_ENDPOINT))
+
+    cases: list[tuple[Callable[[zmq.Socket], Any], str]] = [
+        (lambda sock: sock.send_pyobj(("add",)), "ValueError"),
+        (lambda sock: sock.send_pyobj(123), "TypeError"),
+        (lambda sock: sock.send(b"not a valid pickle"), "UnpicklingError"),
+    ]
+
+    try:
+        for send_malformed, expected_error in cases:
+            send_malformed(raw_req)
+            assert raw_req.poll(2000), f"Server did not reply for {expected_error}"
+            reply: Any = raw_req.recv_pyobj()
+            assert isinstance(reply, list)
+            assert reply[0] is False
+            assert isinstance(reply[1], str)
+            assert expected_error in reply[1]
+            assert server._thread is not None and server._thread.is_alive()
+            assert client.add(2, 3) == 5
+    finally:
+        raw_req.close()
+        ctx.term()
+        _shutdown(server, client, "")
