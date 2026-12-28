@@ -275,6 +275,12 @@ class MlpModel(AlphaModel):
         """
         Predict in batches of 8096 and return a NumPy array, or a tensor when return_cpu is false.
         """
+        if len(data) == 0:
+            if return_cpu:
+                return np.empty(0, dtype=np.float32)
+            else:
+                return torch.empty(0, dtype=data.dtype, device=self.device)
+
         data = data.to(self.device)
 
         predictions: list[torch.Tensor] = []
