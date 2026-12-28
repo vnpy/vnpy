@@ -1,6 +1,6 @@
 from vnpy.trader.constant import Direction, Exchange, Offset, OrderType, Product, Status
 from vnpy.trader.converter import OffsetConverter, PositionHolding
-from vnpy.trader.object import ContractData, OrderData, OrderRequest, TradeData
+from vnpy.trader.object import ContractData, OrderData, OrderRequest, PositionData, TradeData
 
 
 class ContractBook:
@@ -330,3 +330,153 @@ def test_calculate_frozen_close_fills_today_then_yesterday() -> None:
     assert holding.long_td_frozen == 2
     assert holding.long_yd_frozen == 2
     assert holding.long_pos_frozen == 4
+
+
+def make_position(
+    exchange: Exchange,
+    direction: Direction,
+    volume: float,
+    yd_volume: float,
+) -> PositionData:
+    return PositionData(
+        gateway_name="FAKE",
+        symbol="rb2410",
+        exchange=exchange,
+        direction=direction,
+        volume=volume,
+        yd_volume=yd_volume,
+    )
+
+
+def make_active_order(
+    exchange: Exchange,
+    orderid: str,
+    direction: Direction,
+    offset: Offset,
+    volume: float,
+) -> OrderData:
+    return OrderData(
+        gateway_name="FAKE",
+        symbol="rb2410",
+        exchange=exchange,
+        orderid=orderid,
+        direction=direction,
+        offset=offset,
+        volume=volume,
+        traded=0,
+        status=Status.NOTTRADED,
+    )
+
+
+def test_update_position_recalculates_and_caps_frozen_volume() -> None:
+    holding: PositionHolding = PositionHolding(make_contract(Exchange.DCE))
+    holding.update_position(make_position(Exchange.DCE, Direction.SHORT, volume=5, yd_volume=5))
+    holding.update_order(
+        make_active_order(Exchange.DCE, "1", Direction.LONG, Offset.CLOSE, volume=4)
+    )
+    assert holding.short_yd_frozen == 4
+    assert holding.short_pos_frozen == 4
+
+    # Position snapshot drops below previously frozen volume.
+    holding.update_position(make_position(Exchange.DCE, Direction.SHORT, volume=1, yd_volume=1))
+    assert holding.short_td_frozen == 0
+    assert holding.short_yd_frozen == 1
+    assert holding.short_pos_frozen == 1
+
+    request: OrderRequest = make_request(Exchange.DCE, Direction.LONG, 2)
+    assert order_parts(holding.convert_order_request_net(request)) == [(Offset.OPEN, 2)]
+    assert order_parts(holding.convert_order_request_lock(request)) == [(Offset.OPEN, 2)]
+
+    # Subsequent position increase restores frozen volume from active orders.
+    holding.update_position(make_position(Exchange.DCE, Direction.SHORT, volume=5, yd_volume=5))
+    assert holding.short_yd_frozen == 4
+    assert holding.short_pos_frozen == 4
+
+
+def test_update_position_caps_frozen_volume_for_long_and_shfe() -> None:
+    holding: PositionHolding = PositionHolding(make_contract(Exchange.SHFE))
+    holding.update_position(make_position(Exchange.SHFE, Direction.LONG, volume=5, yd_volume=3))
+    holding.update_order(
+        make_active_order(Exchange.SHFE, "1", Direction.SHORT, Offset.CLOSETODAY, volume=2)
+    )
+    holding.update_order(
+        make_active_order(Exchange.SHFE, "2", Direction.SHORT, Offset.CLOSEYESTERDAY, volume=3)
+    )
+    assert holding.long_td_frozen == 2
+    assert holding.long_yd_frozen == 3
+    assert holding.long_pos_frozen == 5
+
+    holding.update_position(make_position(Exchange.SHFE, Direction.LONG, volume=1, yd_volume=1))
+    assert holding.long_td_frozen == 0
+    assert holding.long_yd_frozen == 1
+    assert holding.long_pos_frozen == 1
+
+    request: OrderRequest = make_request(Exchange.SHFE, Direction.SHORT, 2)
+    assert order_parts(holding.convert_order_request_net(request)) == [(Offset.OPEN, 2)]
+    assert order_parts(holding.convert_order_request_lock(request)) == [(Offset.OPEN, 2)]
+
+
+def test_convert_order_request_lock_guards_negative_available() -> None:
+    for exchange in (Exchange.SHFE, Exchange.DCE):
+        holding: PositionHolding = PositionHolding(make_contract(exchange))
+        holding.short_td = 0
+        holding.short_yd = 1
+        holding.short_pos = 1
+        holding.short_yd_frozen = 4
+        holding.short_pos_frozen = 4
+
+        request: OrderRequest = make_request(exchange, Direction.LONG, 2)
+        assert order_parts(holding.convert_order_request_lock(request)) == [(Offset.OPEN, 2)]
+
+
+def test_convert_order_request_net_guards_negative_available() -> None:
+    # SHFE/INE with negative td_available and positive yd_available
+    shfe_holding: PositionHolding = PositionHolding(make_contract(Exchange.SHFE))
+    shfe_holding.short_td = 0
+    shfe_holding.short_yd = 1
+    shfe_holding.short_pos = 1
+    shfe_holding.short_td_frozen = 2
+    shfe_holding.short_yd_frozen = 0
+    shfe_holding.short_pos_frozen = 2
+
+    shfe_req: OrderRequest = make_request(Exchange.SHFE, Direction.LONG, 3)
+    assert order_parts(shfe_holding.convert_order_request_net(shfe_req)) == [
+        (Offset.CLOSEYESTERDAY, 1),
+        (Offset.OPEN, 2),
+    ]
+
+    # SHFE/INE with both td_available and yd_available negative
+    shfe_holding.short_yd_frozen = 3
+    shfe_holding.short_pos_frozen = 5
+    assert order_parts(shfe_holding.convert_order_request_net(shfe_req)) == [(Offset.OPEN, 3)]
+
+    # Non-SHFE/INE with negative pos_available
+    dce_holding: PositionHolding = PositionHolding(make_contract(Exchange.DCE))
+    dce_holding.long_td = 0
+    dce_holding.long_yd = 1
+    dce_holding.long_pos = 1
+    dce_holding.long_yd_frozen = 4
+    dce_holding.long_pos_frozen = 4
+
+    dce_req: OrderRequest = make_request(Exchange.DCE, Direction.SHORT, 2)
+    assert order_parts(dce_holding.convert_order_request_net(dce_req)) == [(Offset.OPEN, 2)]
+
+    # Non-SHFE/INE with pos_available exceeding request volume closes exact request volume
+    dce_holding.long_pos = 10
+    dce_holding.long_pos_frozen = 0
+    assert order_parts(dce_holding.convert_order_request_net(dce_req)) == [(Offset.CLOSE, 2)]
+
+
+def test_convert_order_request_shfe_guards_negative_td_available() -> None:
+    holding: PositionHolding = PositionHolding(make_contract(Exchange.SHFE))
+    holding.short_td = 0
+    holding.short_yd = 5
+    holding.short_pos = 5
+    holding.short_td_frozen = 1
+    holding.short_yd_frozen = 0
+    holding.short_pos_frozen = 1
+
+    request: OrderRequest = make_request(Exchange.SHFE, Direction.LONG, 3)
+    assert order_parts(holding.convert_order_request_shfe(request)) == [
+        (Offset.CLOSEYESTERDAY, 3)
+    ]

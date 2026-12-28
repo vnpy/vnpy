@@ -51,7 +51,7 @@ class PositionHolding:
 
     def update_position(self, position: PositionData) -> None:
         """
-        Update long or short position volume from a position snapshot.
+        Update long or short position volume from a position snapshot, then recalculate frozen volume.
         """
         if position.direction == Direction.LONG:
             self.long_pos = position.volume
@@ -61,6 +61,8 @@ class PositionHolding:
             self.short_pos = position.volume
             self.short_yd = position.yd_volume
             self.short_td = self.short_pos - self.short_yd
+
+        self.calculate_frozen()
 
     def update_order(self, order: OrderData) -> None:
         """
@@ -211,16 +213,18 @@ class PositionHolding:
             return [req_td]
         else:
             req_list: list[OrderRequest] = []
+            yd_volume: float = req.volume
 
             if td_available > 0:
                 req_td = copy(req)
                 req_td.offset = Offset.CLOSETODAY
                 req_td.volume = td_available
                 req_list.append(req_td)
+                yd_volume -= td_available
 
             req_yd: OrderRequest = copy(req)
             req_yd.offset = Offset.CLOSEYESTERDAY
-            req_yd.volume = req.volume - td_available
+            req_yd.volume = yd_volume
             req_list.append(req_yd)
 
             return req_list
@@ -239,18 +243,20 @@ class PositionHolding:
         close_yd_exchanges: set[Exchange] = {Exchange.SHFE, Exchange.INE}
 
         # If there is td_volume, we can only lock position
-        if td_volume and self.exchange not in close_yd_exchanges:
+        if td_volume > 0 and self.exchange not in close_yd_exchanges:
             req_open: OrderRequest = copy(req)
             req_open.offset = Offset.OPEN
             return [req_open]
         # If no td_volume, we close opposite yd position first
         # then open new position
         else:
-            close_volume: float = min(req.volume, yd_available)
-            open_volume: float = max(0, req.volume - yd_available)
             req_list: list[OrderRequest] = []
+            volume_left: float = req.volume
 
-            if yd_available:
+            if volume_left > 0 and yd_available > 0:
+                close_volume: float = min(yd_available, volume_left)
+                volume_left -= close_volume
+
                 req_yd: OrderRequest = copy(req)
                 if self.exchange in close_yd_exchanges:
                     req_yd.offset = Offset.CLOSEYESTERDAY
@@ -259,10 +265,10 @@ class PositionHolding:
                 req_yd.volume = close_volume
                 req_list.append(req_yd)
 
-            if open_volume:
+            if volume_left > 0:
                 req_open = copy(req)
                 req_open.offset = Offset.OPEN
-                req_open.volume = open_volume
+                req_open.volume = volume_left
                 req_list.append(req_open)
 
             return req_list
@@ -285,7 +291,7 @@ class PositionHolding:
             reqs: list[OrderRequest] = []
             volume_left: float = req.volume
 
-            if td_available:
+            if volume_left > 0 and td_available > 0:
                 td_volume: float = min(td_available, volume_left)
                 volume_left -= td_volume
 
@@ -294,7 +300,7 @@ class PositionHolding:
                 td_req.volume = td_volume
                 reqs.append(td_req)
 
-            if volume_left and yd_available:
+            if volume_left > 0 and yd_available > 0:
                 yd_volume: float = min(yd_available, volume_left)
                 volume_left -= yd_volume
 
@@ -317,9 +323,9 @@ class PositionHolding:
             reqs = []
             volume_left = req.volume
 
-            if pos_available:
+            if volume_left > 0 and pos_available > 0:
                 close_volume: float = min(pos_available, volume_left)
-                volume_left -= pos_available
+                volume_left -= close_volume
 
                 close_req: OrderRequest = copy(req)
                 close_req.offset = Offset.CLOSE
