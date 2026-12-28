@@ -105,6 +105,8 @@ def prepare_factor_data(
     or ``factor``. Pass ``None`` to disable.
     """
     initial_amount = float(len(factor.index))
+    if initial_amount == 0:
+        raise ValueError("Factor data is empty.")
 
     factor_copy = factor.copy()
     factor_copy.index = factor_copy.index.set_names(["date", "asset"])
@@ -124,6 +126,8 @@ def prepare_factor_data(
         }
     )
     merged_data = merged_data.dropna()
+    if merged_data.empty:
+        raise ValueError("No valid factor data remains after dropping missing values.")
 
     no_raise = max_loss != 0
     quantile_data = _quantize_factor(merged_data, quantiles, no_raise)
@@ -138,6 +142,9 @@ def prepare_factor_data(
             f"max_loss ({max_loss * 100:.1f}%) exceeded "
             f"{tot_loss * 100:.1f}%, consider increasing it."
         )
+
+    if merged_data.empty:
+        raise ValueError("No valid factor data remains after quantization.")
 
     result = merged_data[["label", "1D", "factor", "factor_quantile"]]
     result_index = cast(pd.MultiIndex, result.index)
@@ -650,6 +657,8 @@ def _quantize_factor(
         group_keys=False,
     )["factor"]:
         pieces.append(_daily_factor_quantiles(day_factor, quantiles, no_raise))
+    if not pieces:
+        return pd.Series(dtype=float, name="factor_quantile")
     factor_quantile = cast(pd.Series, pd.concat(pieces))
     factor_quantile.name = "factor_quantile"
     return factor_quantile.dropna()
