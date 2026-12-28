@@ -342,13 +342,15 @@ class OffsetConverter:
     Convert order offsets from cached long-short position holdings.
     """
 
-    def __init__(self, oms_engine: "OmsEngine") -> None:
+    def __init__(self, oms_engine: "OmsEngine", contracts: dict[str, ContractData] | None = None) -> None:
         """
-        Store the contract lookup and an empty map of position holdings.
+        Use the gateway's contracts when supplied, otherwise use the OMS lookup.
         """
         self.holdings: dict[str, PositionHolding] = {}
 
-        self.get_contract: Callable[[str], ContractData | None] = oms_engine.get_contract
+        self.get_contract: Callable[[str], ContractData | None] = (
+            contracts.get if contracts is not None else oms_engine.get_contract
+        )
 
     def update_position(self, position: PositionData) -> None:
         """
