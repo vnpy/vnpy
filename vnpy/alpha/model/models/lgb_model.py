@@ -41,6 +41,7 @@ class LgbModel(AlphaModel):
         self.log_evaluation_period: int = log_evaluation_period
 
         self.model: lgb.Booster | None = None
+        self.feature_names: list[str] = []
 
     def _prepare_data(self, dataset: AlphaDataset) -> list[lgb.Dataset]:
         """
@@ -55,8 +56,11 @@ class LgbModel(AlphaModel):
             df: pl.DataFrame = dataset.fetch_learn(segment)
             df = df.sort(["datetime", "vt_symbol"])
 
+            if segment == Segment.TRAIN:
+                self.feature_names = df.columns[2:-1]
+
             # Convert to numpy arrays
-            data: pd.DataFrame = df.select(df.columns[2: -1]).to_pandas()
+            data: pd.DataFrame = df.select(self.feature_names).to_pandas()
             label: np.ndarray = np.array(df["label"])
 
             # Add training data
@@ -97,7 +101,7 @@ class LgbModel(AlphaModel):
         df = df.sort(["datetime", "vt_symbol"])
 
         # Convert to numpy array
-        data: np.ndarray = df.select(df.columns[2: -1]).to_numpy()
+        data: np.ndarray = df.select(self.feature_names).to_numpy()
 
         # Return prediction results
         result: np.ndarray = cast(np.ndarray, self.model.predict(data))

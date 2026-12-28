@@ -136,8 +136,11 @@ class MlpModel(AlphaModel):
             df: pl.DataFrame = dataset.fetch_learn(segment)
             df = df.sort(["datetime", "vt_symbol"])
 
+            if segment == Segment.TRAIN:
+                self.feature_names = df.columns[2:-1]
+
             # Extract features and labels
-            features: np.ndarray = df.select(df.columns[2: -1]).to_numpy()
+            features: np.ndarray = df.select(self.feature_names).to_numpy()
             labels: np.ndarray = np.array(df["label"])
 
             # Store feature and label data
@@ -146,10 +149,6 @@ class MlpModel(AlphaModel):
 
             # Initialize evaluation results list
             evaluation_results[segment] = []
-
-        # Get feature names
-        df = dataset.fetch_learn(Segment.TRAIN)
-        self.feature_names = df.columns[2:-1]
 
         # Initialize training state
         early_stop_count: int = 0           # Number of steps without performance improvement
@@ -303,7 +302,7 @@ class MlpModel(AlphaModel):
         df: pl.DataFrame = dataset.fetch_infer(segment)
         df = df.sort(["datetime", "vt_symbol"])
 
-        data: np.ndarray = df.select(df.columns[2: -1]).to_numpy()
+        data: np.ndarray = df.select(self.feature_names).to_numpy()
 
         return cast(np.ndarray, self._predict_batch(torch.Tensor(data)))
 

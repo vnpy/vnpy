@@ -77,7 +77,7 @@ class LassoModel(AlphaModel):
         df = df.sort(["datetime", "vt_symbol"])
 
         # Convert to numpy array
-        data: np.ndarray = df.select(df.columns[2: -1]).to_numpy()
+        data: np.ndarray = df.select(self.feature_names).to_numpy()
 
         # Return prediction results
         result: np.ndarray = self.model.predict(data)
