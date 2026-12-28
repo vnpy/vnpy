@@ -1,7 +1,6 @@
 import pickle
 import threading
 from time import time
-from functools import lru_cache
 from typing import Any
 
 import zmq
@@ -56,11 +55,13 @@ class RpcClient:
 
         self._last_received_ping: float = time()
 
-    @lru_cache(100)  # noqa
     def __getattr__(self, name: str) -> Any:
         """
         Realize remote call function
         """
+        if name.startswith("__") and name.endswith("__"):
+            raise AttributeError(name)
+
         # Perform remote call task
         def dorpc(*args: Any, **kwargs: Any) -> Any:
             """

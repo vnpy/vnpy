@@ -1,5 +1,7 @@
+import gc
 import pickle
 import time
+import weakref
 from collections.abc import Callable
 from typing import Any, NoReturn
 
@@ -148,3 +150,58 @@ def test_publish_pickling_error_does_not_block_later_messages() -> None:
         )
     finally:
         _shutdown(server, client, "tick")
+
+
+def test_client_garbage_collected_after_getattr() -> None:
+    def create_and_access() -> weakref.ref[RpcClient]:
+        client: RpcClient = RpcClient()
+        client._socket_req.setsockopt(zmq.LINGER, 0)
+        client._socket_sub.setsockopt(zmq.LINGER, 0)
+        assert callable(client.remote_method_a)
+        assert callable(client.remote_method_b)
+        return weakref.ref(client)
+
+    ref: weakref.ref[RpcClient] = create_and_access()
+    gc.collect()
+    assert ref() is None
+
+
+def test_client_dunder_attributes_raise_attribute_error() -> None:
+    client: RpcClient = RpcClient()
+    try:
+        client._socket_req.setsockopt(zmq.LINGER, 0)
+        client._socket_sub.setsockopt(zmq.LINGER, 0)
+
+        for name in ("__deepcopy__", "__copy__", "__setstate__", "__wrapped__"):
+            assert not hasattr(client, name)
+            with pytest.raises(AttributeError):
+                getattr(client, name)
+
+        for name in ("__getstate__", "__reduce__", "__deepcopy__"):
+            with pytest.raises(AttributeError):
+                client.__getattr__(name)
+    finally:
+        client._socket_req.close()
+        client._socket_sub.close()
+        client._context.term()
+
+
+def test_remote_method_forwarding_and_gc_after_shutdown() -> None:
+    def greet(name: str, greeting: str = "hello") -> str:
+        return f"{greeting}, {name}"
+
+    server: RpcServer = _prepare_server()
+    server.register(greet)
+    server.start("tcp://127.0.0.1:0", "tcp://127.0.0.1:0")
+    client: RecordingClient = _connect(server, "")
+    ref: weakref.ref[RecordingClient] = weakref.ref(client)
+    try:
+        assert client.greet("vnpy") == "hello, vnpy"
+        assert client.greet("vnpy", greeting="hi") == "hi, vnpy"
+        assert client.greet("vnpy", timeout=5000) == "hello, vnpy"
+    finally:
+        _shutdown(server, client, "")
+
+    del client
+    gc.collect()
+    assert ref() is None
