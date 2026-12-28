@@ -5,8 +5,7 @@ Event-driven framework of VeighNa framework.
 from collections import defaultdict
 from collections.abc import Callable
 from queue import Empty, Queue
-from threading import Thread
-from time import sleep
+from threading import Event as ThreadingEvent, Thread
 from typing import Any
 
 
@@ -49,6 +48,7 @@ class EventEngine:
         self._interval: int = interval
         self._queue: Queue = Queue()
         self._active: bool = False
+        self._stop_event: ThreadingEvent = ThreadingEvent()
         self._thread: Thread = Thread(target=self._run)
         self._timer: Thread = Thread(target=self._run_timer)
         self._handlers: defaultdict = defaultdict(list)
@@ -83,8 +83,7 @@ class EventEngine:
         """
         Sleep by interval second(s) and then generate a timer event.
         """
-        while self._active:
-            sleep(self._interval)
+        while self._active and not self._stop_event.wait(self._interval):
             event: Event = Event(EVENT_TIMER)
             self.put(event)
 
@@ -93,6 +92,7 @@ class EventEngine:
         Start event engine to process events and generate timer events.
         """
         self._active = True
+        self._stop_event.clear()
         self._thread.start()
         self._timer.start()
 
@@ -101,6 +101,7 @@ class EventEngine:
         Stop event engine.
         """
         self._active = False
+        self._stop_event.set()
         self._timer.join()
         self._thread.join()
 
