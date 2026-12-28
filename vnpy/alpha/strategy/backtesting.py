@@ -681,26 +681,31 @@ class BacktestingEngine:
                 order.status = Status.NOTTRADED
                 self.strategy.update_order(order)
 
-            # Calculate price limits
-            pricetick: float = self.priceticks[order.vt_symbol]
+            # Calculate price limits when a valid previous close exists
             pre_close: float = self.pre_closes.get(order.vt_symbol, 0)
 
-            limit_up: float = round_to(pre_close * 1.1, pricetick)
-            limit_down: float = round_to(pre_close * 0.9, pricetick)
+            not_limit_up: bool = True
+            not_limit_down: bool = True
+            if pre_close > 0:
+                pricetick: float = self.priceticks[order.vt_symbol]
+                limit_up: float = round_to(pre_close * 1.1, pricetick)
+                limit_down: float = round_to(pre_close * 0.9, pricetick)
+                not_limit_up = bar.low_price < limit_up        # Not a full-day limit-up market
+                not_limit_down = bar.high_price > limit_down   # Not a full-day limit-down market
 
             # Check limit orders that can be matched
             long_cross: bool = (
                 order.direction == Direction.LONG
                 and order.price >= long_cross_price
                 and long_cross_price > 0
-                and bar.low_price < limit_up        # Not a full-day limit-up market
+                and not_limit_up
             )
 
             short_cross: bool = (
                 order.direction == Direction.SHORT
                 and order.price <= short_cross_price
                 and short_cross_price > 0
-                and bar.high_price > limit_down     # Not a full-day limit-down market
+                and not_limit_down
             )
 
             if not long_cross and not short_cross:
