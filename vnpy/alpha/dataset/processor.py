@@ -64,7 +64,10 @@ def process_cs_norm(
             )
 
             df = df.with_columns(
-                (pl.col(col) / pl.col("mad") / 1.4826).clip(-3, 3).alias(col)
+                pl.when((pl.col("mad") == 0) & (pl.col(col) == 0))
+                .then(0.0)
+                .otherwise((pl.col(col) / pl.col("mad") / 1.4826).clip(-3, 3))
+                .alias(col)
             ).drop(["mad"])
     # Z-Score method
     else:
