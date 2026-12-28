@@ -1,5 +1,6 @@
 import time
 from collections.abc import Callable
+from dataclasses import replace
 
 from vnpy.event import EventEngine
 from vnpy.trader.constant import Direction, Exchange, Offset, OrderType, Product
@@ -168,6 +169,38 @@ def test_oms_convert_order_request_splits_only_after_contract() -> None:
             (Offset.CLOSETODAY, 3),
             (Offset.CLOSEYESTERDAY, 2),
         ]
+    finally:
+        main_engine.close()
+
+
+def test_oms_isolates_offset_conversion_by_gateway() -> None:
+    main_engine: MainEngine = MainEngine()
+    try:
+        gateway: BaseGateway = main_engine.add_gateway(FakeGateway)
+        assert isinstance(gateway, FakeGateway)
+        net_gateway: BaseGateway = main_engine.add_gateway(FakeGateway, "NET")
+        oms: BaseEngine | None = main_engine.get_engine("oms")
+        assert isinstance(oms, OmsEngine)
+        publish_shfe_short(gateway, oms)
+        request: OrderRequest = shfe_close_request()
+        contract: ContractData | None = oms.get_contract(request.vt_symbol)
+        assert contract is not None
+
+        # 同一合约在另一个网关使用净持仓，原网关仍须按今昨仓拆单。
+        net_contract: ContractData = replace(contract, gateway_name=net_gateway.gateway_name, net_position=True)
+        net_gateway.on_contract(net_contract)
+        wait_until(lambda: oms.get_converter(net_gateway.gateway_name) is not None)
+
+        converted: list[OrderRequest] = oms.convert_order_request(request, gateway.gateway_name, False)
+        assert [(item.offset, item.volume) for item in converted] == [
+            (Offset.CLOSETODAY, 3),
+            (Offset.CLOSEYESTERDAY, 2),
+        ]
+
+        # 原网关重新推送合约也不应改变净持仓网关的转换规则。
+        gateway.on_contract(contract)
+        wait_until(lambda: oms.get_contract(request.vt_symbol) is contract)
+        assert oms.convert_order_request(request, net_gateway.gateway_name, False) == [request]
     finally:
         main_engine.close()
 

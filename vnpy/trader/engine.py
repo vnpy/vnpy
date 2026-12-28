@@ -394,6 +394,7 @@ class OmsEngine(BaseEngine):
         self.active_orders: dict[str, OrderData] = {}
         self.active_quotes: dict[str, QuoteData] = {}
 
+        self.gateway_contracts: dict[str, dict[str, ContractData]] = {}
         self.offset_converters: dict[str, OffsetConverter] = {}
 
         self.register_event()
@@ -474,9 +475,12 @@ class OmsEngine(BaseEngine):
         contract: ContractData = event.data
         self.contracts[contract.vt_symbol] = contract
 
-        # Initialize offset converter for each gateway
+        # Gateways can report different position modes for the same vt_symbol.
+        contracts: dict[str, ContractData] = self.gateway_contracts.setdefault(contract.gateway_name, {})
+        contracts[contract.vt_symbol] = contract
+
         if contract.gateway_name not in self.offset_converters:
-            self.offset_converters[contract.gateway_name] = OffsetConverter(self)
+            self.offset_converters[contract.gateway_name] = OffsetConverter(self, contracts)
 
     def process_quote_event(self, event: Event) -> None:
         """
