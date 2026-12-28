@@ -173,7 +173,7 @@ class MlpModel(AlphaModel):
 
             # Periodically evaluate the model
             if step % self.eval_steps == 0 or step == self.n_epochs:
-                early_stop_count, best_valid_score, best_params = self._evaluate_step(
+                early_stop_count, best_valid_score, new_best_params = self._evaluate_step(
                     train_valid_data,
                     evaluation_results,
                     step,
@@ -181,13 +181,15 @@ class MlpModel(AlphaModel):
                     early_stop_count,
                     best_valid_score
                 )
+                if new_best_params is not None:
+                    best_params = new_best_params
                 train_loss = 0
 
         # Mark model as trained
         self.fitted = True
 
         # Load best model parameters
-        if best_params:
+        if best_params is not None:
             self.model.load_state_dict(best_params)
 
     def _train_step(
