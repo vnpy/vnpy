@@ -75,3 +75,41 @@ def test_registered_function_in_spawned_worker() -> None:
 def test_invalid_worker_count_without_expressions(workers: int) -> None:
     with pytest.raises(ValueError):
         make_dataset().prepare_data(max_workers=workers)
+
+
+def test_add_feature_result_overrides_expression() -> None:
+    dataset = make_dataset()
+    result = dataset.df.with_columns(
+        (pl.col("close") * 10).alias("data")
+    ).select(["datetime", "vt_symbol", "data"])
+
+    dataset.add_feature("factor", pl.col("close") * 2)
+    dataset.add_feature("factor", result=result)
+
+    assert "factor" not in dataset.feature_expressions
+    assert "factor" in dataset.feature_results
+
+    with patch("vnpy.alpha.dataset.template.get_context") as context:
+        dataset.prepare_data()
+        context.return_value.Pool.assert_not_called()
+
+    assert dataset.raw_df.columns == ["datetime", "vt_symbol", "factor"]
+    assert dataset.raw_df["factor"].to_list() == [30.0]
+
+
+def test_add_feature_expression_overrides_result() -> None:
+    dataset = make_dataset()
+    result = dataset.df.with_columns(
+        (pl.col("close") * 10).alias("data")
+    ).select(["datetime", "vt_symbol", "data"])
+
+    dataset.add_feature("factor", result=result)
+    dataset.add_feature("factor", pl.col("close") * 2)
+
+    assert "factor" in dataset.feature_expressions
+    assert "factor" not in dataset.feature_results
+
+    dataset.prepare_data(max_workers=1)
+
+    assert dataset.raw_df.columns == ["datetime", "vt_symbol", "factor"]
+    assert dataset.raw_df["factor"].to_list() == [6.0]
