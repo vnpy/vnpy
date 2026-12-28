@@ -11,6 +11,7 @@ from vnpy.alpha.dataset.processor import (
     process_drop_na,
     process_fill_na,
     process_replace_inf,
+    process_ts_norm,
 )
 from vnpy.alpha.dataset.template import AlphaDataset
 
@@ -159,3 +160,61 @@ def test_drop_na_after_cs_zscore_removes_constant_cross_section() -> None:
 
     assert cleaned["datetime"].to_list() == [datetime(2025, 1, 2), datetime(2025, 1, 2)]
     assert np.all(np.isfinite(cleaned["label"].to_numpy()))
+
+
+def test_ts_norm_excludes_label_by_default() -> None:
+    """Default time-series normalization scales feature columns and leaves label untouched."""
+    df = pl.DataFrame({
+        "datetime": [
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 3),
+            datetime(2025, 1, 6),
+        ],
+        "vt_symbol": ["a", "a", "a"],
+        "feature_1": [10.0, 20.0, 30.0],
+        "feature_2": [1.0, 3.0, 5.0],
+        "label": [100.0, 200.0, 300.0],
+    })
+
+    result = process_ts_norm(df)
+
+    expected_f1 = (np.array([10.0, 20.0, 30.0]) - 20.0) / np.std([10.0, 20.0, 30.0])
+    expected_f2 = (np.array([1.0, 3.0, 5.0]) - 3.0) / np.std([1.0, 3.0, 5.0])
+    np.testing.assert_allclose(result["feature_1"].to_numpy(), expected_f1)
+    np.testing.assert_allclose(result["feature_2"].to_numpy(), expected_f2)
+    assert result["label"].equals(df["label"])
+
+    windowed = process_ts_norm(df, fit_start_time="2025-01-02", fit_end_time="2025-01-03")
+    expected_window_f1 = (np.array([10.0, 20.0, 30.0]) - 15.0) / np.std([10.0, 20.0])
+    np.testing.assert_allclose(windowed["feature_1"].to_numpy(), expected_window_f1)
+    assert windowed["label"].equals(df["label"])
+
+
+def test_ts_norm_respects_explicit_names() -> None:
+    """Explicit names selects exactly which columns to normalize, including label if requested."""
+    df = pl.DataFrame({
+        "datetime": [
+            datetime(2025, 1, 2),
+            datetime(2025, 1, 3),
+            datetime(2025, 1, 6),
+        ],
+        "vt_symbol": ["a", "a", "a"],
+        "feature_1": [10.0, 20.0, 30.0],
+        "feature_2": [1.0, 3.0, 5.0],
+        "label": [100.0, 200.0, 300.0],
+    })
+
+    only_f1 = process_ts_norm(df, names=["feature_1"])
+    expected_f1 = (np.array([10.0, 20.0, 30.0]) - 20.0) / np.std([10.0, 20.0, 30.0])
+    np.testing.assert_allclose(only_f1["feature_1"].to_numpy(), expected_f1)
+    assert only_f1["feature_2"].equals(df["feature_2"])
+    assert only_f1["label"].equals(df["label"])
+
+    only_label = process_ts_norm(df, names=["label"])
+    expected_label = (np.array([100.0, 200.0, 300.0]) - 200.0) / np.std([100.0, 200.0, 300.0])
+    assert only_label["feature_1"].equals(df["feature_1"])
+    assert only_label["feature_2"].equals(df["feature_2"])
+    np.testing.assert_allclose(only_label["label"].to_numpy(), expected_label)
+
+    none_selected = process_ts_norm(df, names=[])
+    assert none_selected.equals(df)
