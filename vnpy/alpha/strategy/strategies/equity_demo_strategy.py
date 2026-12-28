@@ -60,9 +60,10 @@ class EquityDemoStrategy(AlphaStrategy):
         component_symbols: set[str] = set(last_signal["vt_symbol"])                 # Extract current index component symbols
         sell_symbols: set[str] = set(pos_symbols).difference(component_symbols)     # Sell positions not in components
 
-        for vt_symbol in active_df["vt_symbol"][-self.n_drop:]:                     # Iterate through lowest signal portion
-            if vt_symbol in pos_symbols:                                            # If the contract is in current positions
-                sell_symbols.add(vt_symbol)                                         # Add it to sell list
+        if self.n_drop > 0:
+            for vt_symbol in active_df["vt_symbol"][-self.n_drop:]:                 # Iterate through lowest signal portion
+                if vt_symbol in pos_symbols:                                        # If the contract is in current positions
+                    sell_symbols.add(vt_symbol)                                     # Add it to sell list
 
         # Generate buy list
         buyable_df: pl.DataFrame = last_signal.filter(~pl.col("vt_symbol").is_in(pos_symbols))  # Filter contracts available for purchase
