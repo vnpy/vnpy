@@ -130,6 +130,14 @@ class DataProxy:
             s = self._as_series(self.df["data"] // other)
         return self.result(s)
 
+    def __rfloordiv__(self, other: Union["DataProxy", Real]) -> "DataProxy":
+        """Right floor division operation"""
+        if isinstance(other, DataProxy):
+            s: pl.Series = self._as_series(other.df["data"] // self.df["data"])
+        else:
+            s = self._as_series(other // self.df["data"])
+        return self.result(s)
+
     def __mod__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Modulo operation"""
         if isinstance(other, DataProxy):
@@ -138,12 +146,28 @@ class DataProxy:
             s = self._as_series(self.df["data"] % other)
         return self.result(s)
 
+    def __rmod__(self, other: Union["DataProxy", Real]) -> "DataProxy":
+        """Right modulo operation"""
+        if isinstance(other, DataProxy):
+            s: pl.Series = self._as_series(other.df["data"] % self.df["data"])
+        else:
+            s = self._as_series(other % self.df["data"])
+        return self.result(s)
+
     def __pow__(self, other: Union["DataProxy", Real]) -> "DataProxy":
         """Power operation"""
         if isinstance(other, DataProxy):
             s: pl.Series = self._as_series(self.df["data"].pow(other.df["data"]))
         else:
             s = self._as_series(self.df["data"].pow(cast(int | float, other)))
+        return self.result(s)
+
+    def __rpow__(self, other: Union["DataProxy", Real]) -> "DataProxy":
+        """Right power operation"""
+        if isinstance(other, DataProxy):
+            s: pl.Series = self._as_series(other.df["data"].pow(self.df["data"]))
+        else:
+            s = self._as_series(other ** self.df["data"])
         return self.result(s)
 
     def __abs__(self) -> "DataProxy":
