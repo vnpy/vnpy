@@ -68,7 +68,7 @@ def ts_argmin(feature: DataProxy, window: int) -> DataProxy:
 def ts_rank(feature: DataProxy, window: int) -> DataProxy:
     """Calculate the percentile rank of the current value within the window"""
     return _rolling_full_window_by_symbol(
-        feature=feature,
+        feature=_cast_integer_to_float(feature),
         window=window,
         reduce_slice=_reduce_rank_slice,
         reduce_axis=_reduce_rank_axis,
@@ -88,7 +88,7 @@ def ts_sum(feature: DataProxy, window: int) -> DataProxy:
 def ts_mean(feature: DataProxy, window: int) -> DataProxy:
     """Calculate the mean over a rolling window"""
     return _rolling_by_symbol(
-        feature=feature,
+        feature=_cast_integer_to_float(feature),
         window=window,
         reduce_slice=_reduce_mean_slice,
         reduce_axis=_reduce_mean_axis,
@@ -98,7 +98,7 @@ def ts_mean(feature: DataProxy, window: int) -> DataProxy:
 def ts_std(feature: DataProxy, window: int) -> DataProxy:
     """Calculate the standard deviation over a rolling window"""
     return _rolling_by_symbol(
-        feature=feature,
+        feature=_cast_integer_to_float(feature),
         window=window,
         reduce_slice=_reduce_std_slice,
         reduce_axis=_reduce_std_axis,
@@ -135,7 +135,6 @@ def ts_slope(feature: DataProxy, window: int) -> DataProxy:
 
 def ts_quantile(feature: DataProxy, window: int, quantile: float) -> DataProxy:
     """Calculate the quantile value over a rolling window"""
-    data_dtype: pl.DataType = feature.df["data"].dtype
     df: pl.DataFrame = feature.df.select(
         pl.col("datetime"),
         pl.col("vt_symbol"),
@@ -145,8 +144,7 @@ def ts_quantile(feature: DataProxy, window: int, quantile: float) -> DataProxy:
             interpolation="linear",
             window_size=window,
         )
-        .over("vt_symbol")
-        .cast(data_dtype),
+        .over("vt_symbol"),
     )
     return DataProxy(df)
 
@@ -351,6 +349,7 @@ def ts_decay_linear(feature: DataProxy, window: int) -> DataProxy:
         denominator: int = window * (window + 1) // 2
         return float((s * weights).sum() / denominator)
 
+    feature = _cast_integer_to_float(feature)
     df: pl.DataFrame = feature.df.select(
         pl.col("datetime"),
         pl.col("vt_symbol"),
@@ -367,6 +366,14 @@ def ts_product(feature: DataProxy, window: int) -> DataProxy:
         pl.col("data").rolling_map(lambda s: s.product(), window).over("vt_symbol")
     )
     return DataProxy(df)
+
+
+def _cast_integer_to_float(feature: DataProxy) -> DataProxy:
+    """Promote integer inputs before rolling operations that return fractional values."""
+    data: pl.Series = feature.df["data"]
+    if data.dtype.is_integer():
+        return feature.result(data.cast(pl.Float64))
+    return feature
 
 
 def _rolling_by_symbol(

@@ -4,7 +4,16 @@ import numpy as np
 import polars as pl
 import pytest
 
-from vnpy.alpha.dataset.ts_function import ts_cov
+from vnpy.alpha.dataset.ts_function import (
+    ts_argmax,
+    ts_argmin,
+    ts_cov,
+    ts_decay_linear,
+    ts_mean,
+    ts_quantile,
+    ts_rank,
+    ts_std,
+)
 from vnpy.alpha.dataset.utility import DataProxy, calculate_by_expression
 
 
@@ -119,3 +128,44 @@ def test_ts_cov_rejects_duplicate_observations() -> None:
         ts_cov(feature, repeated, 2)
     with pytest.raises(pl.exceptions.ComputeError):
         ts_cov(repeated, feature, 2)
+
+
+@pytest.mark.parametrize(
+    ("dtype", "expected_dtype"),
+    [(pl.Int16, pl.Float64), (pl.Int32, pl.Float64), (pl.Float32, pl.Float32), (pl.Float64, pl.Float64)],
+)
+def test_ts_rolling_dtype(dtype: type[pl.DataType], expected_dtype: type[pl.DataType]) -> None:
+    df: pl.DataFrame = pl.DataFrame({
+        "datetime": list(range(5)),
+        "vt_symbol": ["A"] * 5,
+        "flag": pl.Series([0, 1, 0, 1, 1], dtype=dtype),
+    })
+    feature: DataProxy = DataProxy(df)
+
+    empty: DataProxy = DataProxy(df.head(0))
+    for operator in (ts_mean, ts_std, ts_rank, ts_decay_linear):
+        assert operator(feature, 2).df["data"].dtype == expected_dtype
+        assert operator(empty, 2).df["data"].dtype == expected_dtype
+    for operator in (ts_argmax, ts_argmin):
+        assert operator(feature, 2).df["data"].dtype == dtype
+        assert operator(empty, 2).df["data"].dtype == dtype
+
+    quantile: pl.Series = ts_quantile(feature, 2, 0.5).df["data"]
+    assert quantile.dtype == expected_dtype
+    np.testing.assert_allclose(quantile, [np.nan, 0.5, 0.5, 0.5, 1.0])
+    np.testing.assert_allclose(ts_mean(feature, 3).df["data"], [0.0, 0.5, 1 / 3, 2 / 3, 2 / 3])
+    np.testing.assert_allclose(ts_std(feature, 2).df["data"], [0.0, 0.5, 0.5, 0.5, 0.0])
+    np.testing.assert_allclose(ts_rank(feature, 3).df["data"], [np.nan, np.nan, 0.5, 5 / 6, 5 / 6])
+    np.testing.assert_allclose(ts_decay_linear(feature, 2).df["data"], [np.nan, 2 / 3, 1 / 3, 2 / 3, 1.0])
+
+
+def test_ts_mean_comparison_expression() -> None:
+    df: pl.DataFrame = pl.DataFrame({
+        "datetime": list(range(5)),
+        "vt_symbol": ["A"] * 5,
+        "close": [10.0, 11.0, 10.5, 12.0, 11.5],
+    })
+    result: pl.DataFrame = calculate_by_expression(df, "ts_mean(close > ts_delay(close, 1), 3)")
+
+    assert result["data"].dtype == pl.Float64
+    np.testing.assert_allclose(result["data"].to_numpy(), [np.nan, 1.0, 0.5, 2 / 3, 1 / 3])
