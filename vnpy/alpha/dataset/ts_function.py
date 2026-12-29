@@ -115,10 +115,10 @@ def ts_slope(feature: DataProxy, window: int) -> DataProxy:
 
     # 计算 sum(i * y[t-window+1+i]) for i in 0..window-1
     # 等价于 sum((window-1-j) * y[t-j]) for j in 0..window-1
-    sum_xy_expr: pl.Expr = pl.sum_horizontal([
+    sum_xy_expr: pl.Expr = sum([
         (window - 1 - j) * pl.col("data").shift(j)
         for j in range(window)
-    ])
+    ], start=pl.lit(0))
 
     df: pl.DataFrame = feature.df.with_columns([
         pl.col("data").rolling_sum(window, min_samples=window).over("vt_symbol").alias("sum_y"),
@@ -158,10 +158,10 @@ def ts_rsquare(feature: DataProxy, window: int) -> DataProxy:
     var_x: float = sum_x2 / n - mean_x * mean_x  # 总体方差
 
     # 计算 sum(i * y[t-window+1+i]) for i in 0..window-1
-    sum_xy_expr: pl.Expr = pl.sum_horizontal([
+    sum_xy_expr: pl.Expr = sum([
         (window - 1 - j) * pl.col("data").shift(j)
         for j in range(window)
-    ])
+    ], start=pl.lit(0))
 
     df: pl.DataFrame = feature.df.with_columns([
         pl.col("data").rolling_sum(window, min_samples=window).over("vt_symbol").alias("sum_y"),
@@ -205,10 +205,10 @@ def ts_resi(feature: DataProxy, window: int) -> DataProxy:
     denominator: float = n * sum_x2 - sum_x * sum_x
 
     # 计算 sum(i * y[t-window+1+i]) for i in 0..window-1
-    sum_xy_expr: pl.Expr = pl.sum_horizontal([
+    sum_xy_expr: pl.Expr = sum([
         (window - 1 - j) * pl.col("data").shift(j)
         for j in range(window)
-    ])
+    ], start=pl.lit(0))
 
     df: pl.DataFrame = feature.df.with_columns([
         pl.col("data").rolling_sum(window, min_samples=window).over("vt_symbol").alias("sum_y"),
