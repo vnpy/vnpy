@@ -324,50 +324,15 @@ class BarGenerator:
         """
         Aggregate minute bars into an hour bar and push it when the hour finishes.
         """
-        # If not inited, create window bar object
-        if not self.hour_bar:
-            dt: datetime = bar.datetime.replace(minute=0, second=0, microsecond=0)
-            self.hour_bar = BarData(
-                symbol=bar.symbol,
-                exchange=bar.exchange,
-                datetime=dt,
-                gateway_name=bar.gateway_name,
-                open_price=bar.open_price,
-                high_price=bar.high_price,
-                low_price=bar.low_price,
-                close_price=bar.close_price,
-                volume=bar.volume,
-                turnover=bar.turnover,
-                open_interest=bar.open_interest
-            )
-            return
+        dt: datetime = bar.datetime.replace(minute=0, second=0, microsecond=0)
 
-        finished_bar: BarData | None = None
-
-        # If minute is 59, update minute bar into window bar and push
-        if bar.datetime.minute == 59:
-            self.hour_bar.high_price = max(
-                self.hour_bar.high_price,
-                bar.high_price
-            )
-            self.hour_bar.low_price = min(
-                self.hour_bar.low_price,
-                bar.low_price
-            )
-
-            self.hour_bar.close_price = bar.close_price
-            self.hour_bar.volume += bar.volume
-            self.hour_bar.turnover += bar.turnover
-            self.hour_bar.open_interest = bar.open_interest
-
+        # A gap can skip the last minute of an hour, even across trading days.
+        if self.hour_bar and self.hour_bar.datetime != dt:
             finished_bar = self.hour_bar
             self.hour_bar = None
+            self.on_hour_bar(finished_bar)
 
-        # If minute bar of new hour, then push existing window bar
-        elif bar.datetime.hour != self.hour_bar.datetime.hour:
-            finished_bar = self.hour_bar
-
-            dt = bar.datetime.replace(minute=0, second=0, microsecond=0)
+        if not self.hour_bar:
             self.hour_bar = BarData(
                 symbol=bar.symbol,
                 exchange=bar.exchange,
@@ -375,30 +340,21 @@ class BarGenerator:
                 gateway_name=bar.gateway_name,
                 open_price=bar.open_price,
                 high_price=bar.high_price,
-                low_price=bar.low_price,
-                close_price=bar.close_price,
-                volume=bar.volume,
-                turnover=bar.turnover,
-                open_interest=bar.open_interest
+                low_price=bar.low_price
             )
-        # Otherwise only update minute bar
         else:
-            self.hour_bar.high_price = max(
-                self.hour_bar.high_price,
-                bar.high_price
-            )
-            self.hour_bar.low_price = min(
-                self.hour_bar.low_price,
-                bar.low_price
-            )
+            self.hour_bar.high_price = max(self.hour_bar.high_price, bar.high_price)
+            self.hour_bar.low_price = min(self.hour_bar.low_price, bar.low_price)
 
-            self.hour_bar.close_price = bar.close_price
-            self.hour_bar.volume += bar.volume
-            self.hour_bar.turnover += bar.turnover
-            self.hour_bar.open_interest = bar.open_interest
+        self.hour_bar.close_price = bar.close_price
+        self.hour_bar.volume += bar.volume
+        self.hour_bar.turnover += bar.turnover
+        self.hour_bar.open_interest = bar.open_interest
 
-        # Push finished window bar
-        if finished_bar:
+        # The first observed minute of this hour can also be the last.
+        if bar.datetime.minute == 59:
+            finished_bar = self.hour_bar
+            self.hour_bar = None
             self.on_hour_bar(finished_bar)
 
     def on_hour_bar(self, bar: BarData) -> None:
