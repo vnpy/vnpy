@@ -75,3 +75,35 @@ def test_registered_function_in_spawned_worker() -> None:
 def test_invalid_worker_count_without_expressions(workers: int) -> None:
     with pytest.raises(ValueError):
         make_dataset().prepare_data(max_workers=workers)
+
+
+@pytest.mark.parametrize("report", ["feature", "signal"])
+def test_performance_includes_last_session_with_next_close(report: str) -> None:
+    """Friday's return needs Monday's close, but Monday is outside the report."""
+    dates = [datetime(2025, 1, day) for day in (8, 9, 10, 13, 14)]
+    rows = []
+    for i in range(10):
+        prices = [100.0, 100.0 + i, 100.0, 100.0 + 2 * i, 100.0 + 3 * i]
+        for j, day in enumerate(dates):
+            label = prices[j + 1] / prices[j] - 1 if j + 1 < len(prices) else None
+            rows.append((day, str(i), prices[j], float(i), label))
+
+    df = pl.DataFrame(rows, schema=["datetime", "vt_symbol", "close", "score", "label"], orient="row")
+    period = ("2025-01-08", "2025-01-10")
+    dataset = AlphaDataset(df, period, period, period)
+    dataset.set_label("ts_delay(close, -1) / ts_delay(close, 0) - 1")
+    dataset.result_df = df
+    dataset.learn_df = df.select("datetime", "vt_symbol", "score")
+
+    with patch("vnpy.alpha.dataset.template.create_full_tear_sheet") as plot:
+        if report == "feature":
+            dataset.show_feature_performance("score")
+        else:
+            signal = dataset.learn_df.filter(pl.col("datetime") <= dates[2])
+            dataset.show_signal_performance(signal.rename({"score": "signal"}))
+
+    metrics = plot.call_args.args[0]
+    assert metrics.date_end == dates[2]
+    assert metrics.sample_count == 30
+    # Top decile gains 18% from Friday to Monday, versus a cross-sectional mean of 9%.
+    assert metrics.one_day_quantile_returns.loc[10, dates[2]] == pytest.approx(0.09)
