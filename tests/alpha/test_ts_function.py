@@ -7,6 +7,7 @@ import pytest
 from vnpy.alpha.dataset.ts_function import (
     ts_argmax,
     ts_argmin,
+    ts_corr,
     ts_cov,
     ts_decay_linear,
     ts_mean,
@@ -15,6 +16,38 @@ from vnpy.alpha.dataset.ts_function import (
     ts_std,
 )
 from vnpy.alpha.dataset.utility import DataProxy, calculate_by_expression
+
+
+def test_ts_corr_ignores_non_finite_values() -> None:
+    df: pl.DataFrame = pl.DataFrame({
+        "datetime": list(range(5)),
+        "vt_symbol": ["A"] * 5,
+        "x": [1.0, np.inf, 3.0, 4.0, 5.0],
+        "y": [2.0, 4.0, 6.0, np.nan, 2.0],
+    })
+    x: DataProxy = DataProxy(df.select("datetime", "vt_symbol", "x"))
+    y: DataProxy = DataProxy(df.select("datetime", "vt_symbol", "y"))
+
+    result: pl.Series = ts_corr(x, y, 3).df["data"]
+
+    assert result.to_list() == [None, None, 1.0, None, -1.0]
+
+
+def test_ts_corr_checks_each_series_independently() -> None:
+    df: pl.DataFrame = pl.DataFrame({
+        "datetime": [0, 1, 2],
+        "vt_symbol": ["A"] * 3,
+        "x": [0.0, 0.00001, 1.0],
+        "y": [1.0, 2.0, None],
+    })
+    x: DataProxy = DataProxy(df.select("datetime", "vt_symbol", "x"))
+    y: DataProxy = DataProxy(df.select("datetime", "vt_symbol", "y"))
+
+    result: pl.Series = ts_corr(x, y, 3).df["data"]
+
+    # The third x raises its standard deviation without adding a complete pair.
+    assert result.head(2).to_list() == [None, None]
+    assert result[2] == pytest.approx(1.0)
 
 
 def test_ts_cov_by_symbol_with_constant_windows() -> None:
