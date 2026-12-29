@@ -6,6 +6,7 @@
 
    database.md
    datafeed.md
+   import_csv.md
    export_csv.md
    cta_backtest.md
    portfolio_backtest.md
