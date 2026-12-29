@@ -358,10 +358,12 @@ def ts_cov(feature1: DataProxy, feature2: DataProxy, window: int) -> DataProxy:
         v.rolling_min(window, min_samples=minimum) == v.rolling_max(window, min_samples=minimum)
         for v in (x, y)
     )
-    covariance: pl.Expr = pl.rolling_cov(x, y, window_size=window, min_samples=minimum, ddof=0)
+    covariance: pl.Expr = pl.rolling_cov(x, y, window_size=window, min_samples=minimum, ddof=1)
     result: pl.Expr = (
         pl.when(covariance.is_not_null() & constant).then(0.0).otherwise(covariance).over("vt_symbol")
     )
+    if window == 1:
+        result = pl.lit(None, dtype=pl.Float64)
     if feature1.df["data"].dtype == feature2.df["data"].dtype == pl.Float32:
         result = result.cast(pl.Float32)
     return DataProxy(centered.select(*keys, result.alias("data")))
@@ -734,7 +736,7 @@ def _reduce_std_axis(windows: np.ndarray) -> np.ndarray:
     """Vectorized nanstd over the last axis."""
     with np.errstate(all="ignore"):
         result: np.ndarray = np.asarray(
-            np.nanstd(windows, axis=-1, ddof=0),
+            np.nanstd(windows, axis=-1, ddof=1),
             dtype=np.float64,
         )
     return result
@@ -751,7 +753,7 @@ def _reduce_std_slice(values: object) -> float:
     """nanstd for one window slice."""
     array: np.ndarray = np.asarray(values, dtype=np.float64)
     with np.errstate(all="ignore"):
-        return float(np.nanstd(array, ddof=0))
+        return float(np.nanstd(array, ddof=1))
 
 
 def _is_fast_rolling_dtype(dtype: pl.DataType) -> bool:

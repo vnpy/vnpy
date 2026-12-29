@@ -66,7 +66,7 @@ def test_ts_cov_by_symbol_with_constant_windows() -> None:
 
     # A has constant price in the first window and constant volume in the second.
     assert result.select(keys).equals(df.select(keys))
-    np.testing.assert_allclose(result["data"].to_numpy(), [np.nan, np.nan, 0, -1.5, 0, -1.5])
+    np.testing.assert_allclose(result["data"].to_numpy(), [np.nan, np.nan, 0, -3, 0, -3])
 
 
 def test_ts_cov_uses_only_complete_pairs() -> None:
@@ -81,8 +81,8 @@ def test_ts_cov_uses_only_complete_pairs() -> None:
 
     result = ts_cov(price, volume, 3).df
 
-    # The two complete pairs are (10, 1) and (12, 5), with population covariance 2.
-    np.testing.assert_allclose(result["data"].to_numpy(), [np.nan, np.nan, 2])
+    # The two complete pairs are (10, 1) and (12, 5), with sample covariance 4.
+    np.testing.assert_allclose(result["data"].to_numpy(), [np.nan, np.nan, 4])
 
 
 def test_ts_cov_preserves_missing_rows_and_uses_paired_values() -> None:
@@ -100,8 +100,8 @@ def test_ts_cov_preserves_missing_rows_and_uses_paired_values() -> None:
     assert result.select(keys).equals(df.select(keys))
     prefix: DataProxy = DataProxy(x.df.head(5))
     assert ts_cov(prefix, y, 3).df.equals(result.head(5))
-    assert result["data"].to_list() == [None, None, 2.0, None, None, None, 0.5]
-    assert ts_cov(x, y, 1).df["data"].to_list() == [0.0, None, 0.0, None, None, 0.0, 0.0]
+    assert result["data"].to_list() == [None, None, 4.0, None, None, None, 1.0]
+    assert ts_cov(x, y, 1).df["data"].to_list() == [None] * 7
 
 
 def test_ts_cov_constant_ranks_tie_in_alpha13() -> None:
@@ -129,13 +129,13 @@ def test_ts_cov_preserves_large_offsets_and_small_variations() -> None:
     price: DataProxy = DataProxy(df.select("datetime", "vt_symbol", "price"))
     change: DataProxy = DataProxy(df.select("datetime", "vt_symbol", "change"))
 
-    np.testing.assert_allclose(ts_cov(price, price, 3).df["data"], [np.nan, 0.25, 2 / 3, 2 / 3, 2 / 3])
+    np.testing.assert_allclose(ts_cov(price, price, 3).df["data"], [np.nan, 0.5, 1, 1, 1])
     np.testing.assert_allclose(
-        ts_cov(change, change, 3).df["data"], [np.nan, 2.5e-25, 2e-24 / 3, 2e-24 / 3, 2e-24 / 3]
+        ts_cov(change, change, 3).df["data"], [np.nan, 5e-25, 1e-24, 1e-24, 1e-24]
     )
 
 
-def test_ts_cov_requires_two_pairs_in_nontrivial_windows() -> None:
+def test_ts_cov_requires_two_pairs() -> None:
     df: pl.DataFrame = pl.DataFrame({
         "datetime": list(range(6)),
         "vt_symbol": ["A"] * 6,
@@ -145,7 +145,7 @@ def test_ts_cov_requires_two_pairs_in_nontrivial_windows() -> None:
     result: pl.Series = ts_cov(price, price, 2).df["data"]
 
     assert result.dtype == pl.Float32
-    assert result.to_list() == [None, 0.25, 0.25, None, None, 0.25]
+    assert result.to_list() == [None, 0.5, 0.5, None, None, 0.5]
 
 
 def test_ts_cov_rejects_duplicate_observations() -> None:
@@ -187,7 +187,7 @@ def test_ts_rolling_dtype(dtype: type[pl.DataType], expected_dtype: type[pl.Data
     assert quantile.dtype == expected_dtype
     np.testing.assert_allclose(quantile, [np.nan, 0.5, 0.5, 0.5, 1.0])
     np.testing.assert_allclose(ts_mean(feature, 3).df["data"], [0.0, 0.5, 1 / 3, 2 / 3, 2 / 3])
-    np.testing.assert_allclose(ts_std(feature, 2).df["data"], [0.0, 0.5, 0.5, 0.5, 0.0])
+    np.testing.assert_allclose(ts_std(feature, 3).df["data"], np.sqrt([np.nan, 1 / 2, 1 / 3, 1 / 3, 1 / 3]))
     np.testing.assert_allclose(ts_rank(feature, 3).df["data"], [np.nan, np.nan, 0.5, 5 / 6, 5 / 6])
     np.testing.assert_allclose(ts_decay_linear(feature, 2).df["data"], [np.nan, 2 / 3, 1 / 3, 2 / 3, 1.0])
 
