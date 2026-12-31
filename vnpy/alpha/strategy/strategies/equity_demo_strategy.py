@@ -66,7 +66,7 @@ class EquityDemoStrategy(AlphaStrategy):
 
         # Generate buy list
         buyable_df: pl.DataFrame = last_signal.filter(~pl.col("vt_symbol").is_in(pos_symbols))  # Filter contracts available for purchase
-        buy_quantity: int = len(sell_symbols) + self.top_k - len(pos_symbols)                   # Calculate number of contracts to buy
+        buy_quantity: int = max(0, len(sell_symbols) + self.top_k - len(pos_symbols))           # Avoid a negative slice when over target
         buy_symbols: list = list(buyable_df[:buy_quantity]["vt_symbol"])                        # Select buy contract code list
 
         # Sell rebalancing
@@ -90,7 +90,7 @@ class EquityDemoStrategy(AlphaStrategy):
             cash += turnover - cost                                                     # Update available cash
 
         # Buy rebalancing
-        if buy_symbols:
+        if buy_symbols and cash > 0:
             buy_value: float = cash * self.cash_ratio / len(buy_symbols)        # Calculate investment amount per contract
 
             for vt_symbol in buy_symbols:

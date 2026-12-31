@@ -8,6 +8,7 @@ import pytest
 
 from vnpy.alpha.lab import AlphaLab
 from vnpy.alpha.strategy.backtesting import BacktestingEngine
+from vnpy.alpha.strategy.strategies.equity_demo_strategy import EquityDemoStrategy
 from vnpy.alpha.strategy.template import AlphaStrategy
 from vnpy.trader.constant import Direction, Exchange, Interval, Offset
 from vnpy.trader.object import BarData, OrderData, TradeData
@@ -99,6 +100,31 @@ def run_recording(
     engine.run_backtesting()
     assert isinstance(engine.strategy, RecordingStrategy)
     return engine.strategy
+
+
+@pytest.mark.parametrize(
+    ("held", "cash"),
+    [
+        pytest.param(3, 100_000, id="no-free-slots-after-sale"),
+        pytest.param(1, -100_000, id="negative-budget-after-sale"),
+    ],
+)
+def test_equity_demo_only_sells_without_slots_or_cash(held: int, cash: float) -> None:
+    dt: datetime = datetime(2024, 1, 2)
+    symbols: list[str] = [f"{i:06d}.SZSE" for i in range(1, 6)]
+    engine: BacktestingEngine = new_engine(symbols, 100_000)
+    engine.cash = cash
+    signal: pl.DataFrame = pl.DataFrame({"datetime": dt, "vt_symbol": symbols, "signal": [5, 4, 3, 2, 1]})
+    engine.add_strategy(EquityDemoStrategy, {"top_k": 1, "n_drop": 1, "min_days": 1}, signal)
+    for symbol in symbols[-held:]:
+        engine.strategy.pos_data[symbol] = 100
+        engine.strategy.set_target(symbol, 100)
+
+    add_history(engine, [make_bar(symbol, dt, 10, 10, 10, 10) for symbol in symbols])
+    engine.run_backtesting()
+
+    orders: list[OrderData] = engine.get_all_orders()
+    assert [(order.vt_symbol, order.offset) for order in orders] == [(symbols[-1], Offset.CLOSE)]
 
 
 def test_order_from_first_bar_fills_on_second_bar() -> None:
