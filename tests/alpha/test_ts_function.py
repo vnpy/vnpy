@@ -42,7 +42,7 @@ def test_ts_sum_requires_complete_windows_by_symbol() -> None:
 
     result = ts_sum(DataProxy(df), 2).df["data"]
 
-    assert result.dtype == pl.Float32
+    assert result.dtype == pl.Float64
     assert result.to_list() == [None, None, None, 30.0, None, 50.0, 7.0, 70.0]
 
 
@@ -185,7 +185,7 @@ def test_ts_cov_requires_two_pairs() -> None:
     price: DataProxy = DataProxy(df)
     result: pl.Series = ts_cov(price, price, 2).df["data"]
 
-    assert result.dtype == pl.Float32
+    assert result.dtype == pl.Float64
     assert result.to_list() == [None, 0.5, 0.5, None, None, 0.5]
 
 
@@ -204,11 +204,8 @@ def test_ts_cov_rejects_duplicate_observations() -> None:
         ts_cov(repeated, feature, 2)
 
 
-@pytest.mark.parametrize(
-    ("dtype", "expected_dtype"),
-    [(pl.Int16, pl.Float64), (pl.Int32, pl.Float64), (pl.Float32, pl.Float32), (pl.Float64, pl.Float64)],
-)
-def test_ts_rolling_dtype(dtype: type[pl.DataType], expected_dtype: type[pl.DataType]) -> None:
+@pytest.mark.parametrize("dtype", [pl.Int16, pl.Int32, pl.Float32, pl.Float64])
+def test_ts_rolling_dtype(dtype: type[pl.DataType]) -> None:
     df: pl.DataFrame = pl.DataFrame({
         "datetime": list(range(5)),
         "vt_symbol": ["A"] * 5,
@@ -218,19 +215,31 @@ def test_ts_rolling_dtype(dtype: type[pl.DataType], expected_dtype: type[pl.Data
 
     empty: DataProxy = DataProxy(df.head(0))
     for operator in (ts_mean, ts_std, ts_rank, ts_decay_linear):
-        assert operator(feature, 2).df["data"].dtype == expected_dtype
-        assert operator(empty, 2).df["data"].dtype == expected_dtype
+        assert operator(feature, 2).df["data"].dtype == pl.Float64
+        assert operator(empty, 2).df["data"].dtype == pl.Float64
+    index_dtype = pl.Float64 if dtype == pl.Float32 else dtype
     for operator in (ts_argmax, ts_argmin):
-        assert operator(feature, 2).df["data"].dtype == dtype
-        assert operator(empty, 2).df["data"].dtype == dtype
+        assert operator(feature, 2).df["data"].dtype == index_dtype
+        assert operator(empty, 2).df["data"].dtype == index_dtype
 
     quantile: pl.Series = ts_quantile(feature, 2, 0.5).df["data"]
-    assert quantile.dtype == expected_dtype
+    assert quantile.dtype == pl.Float64
     np.testing.assert_allclose(quantile, [np.nan, 0.5, 0.5, 0.5, 1.0])
     np.testing.assert_allclose(ts_mean(feature, 3).df["data"], [0.0, 0.5, 1 / 3, 2 / 3, 2 / 3])
     np.testing.assert_allclose(ts_std(feature, 3).df["data"], np.sqrt([np.nan, 1 / 2, 1 / 3, 1 / 3, 1 / 3]))
     np.testing.assert_allclose(ts_rank(feature, 3).df["data"], [np.nan, np.nan, 0.5, 5 / 6, 5 / 6])
     np.testing.assert_allclose(ts_decay_linear(feature, 2).df["data"], [np.nan, 2 / 3, 1 / 3, 2 / 3, 1.0])
+
+
+def test_float32_regression_preserves_small_price_changes() -> None:
+    days = np.arange(60)
+    prices = (100 + days * 0.01).astype(np.float32)
+    df = pl.DataFrame({"datetime": days, "vt_symbol": ["A"] * len(days), "close": prices})
+
+    result = calculate_by_expression(df, "ts_rsquare(close, 60)")["data"]
+    expected = np.corrcoef(days, prices)[0, 1] ** 2
+    assert result.dtype == pl.Float64
+    assert result[-1] == pytest.approx(expected, abs=1e-8)
 
 
 def test_ts_mean_comparison_expression() -> None:

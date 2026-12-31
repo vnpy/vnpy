@@ -15,6 +15,14 @@ from .utility import DataProxy
 _ARG_EXTREME_BLOCK_ELEMENTS: int = 65_536
 
 
+def _rolling_frame(feature: DataProxy) -> pl.DataFrame:
+    """Promote Float32 inputs before rolling calculations."""
+    df: pl.DataFrame = feature.df
+    if df["data"].dtype == pl.Float32:
+        return df.with_columns(pl.col("data").cast(pl.Float64))
+    return df
+
+
 def ts_delay(feature: DataProxy, window: int) -> DataProxy:
     """Get the value from a fixed time in the past"""
     df: pl.DataFrame = feature.df.select(
@@ -27,7 +35,7 @@ def ts_delay(feature: DataProxy, window: int) -> DataProxy:
 
 def ts_min(feature: DataProxy, window: int) -> DataProxy:
     """Calculate the minimum value over a rolling window"""
-    df: pl.DataFrame = feature.df.select(
+    df: pl.DataFrame = _rolling_frame(feature).select(
         pl.col("datetime"),
         pl.col("vt_symbol"),
         pl.col("data").rolling_min(window, min_samples=1).over("vt_symbol")
@@ -37,7 +45,7 @@ def ts_min(feature: DataProxy, window: int) -> DataProxy:
 
 def ts_max(feature: DataProxy, window: int) -> DataProxy:
     """Calculate the maximum value over a rolling window"""
-    df: pl.DataFrame = feature.df.select(
+    df: pl.DataFrame = _rolling_frame(feature).select(
         pl.col("datetime"),
         pl.col("vt_symbol"),
         pl.col("data").rolling_max(window, min_samples=1).over("vt_symbol")
@@ -77,20 +85,20 @@ def ts_rank(feature: DataProxy, window: int) -> DataProxy:
 
 def ts_sum(feature: DataProxy, window: int) -> DataProxy:
     """Calculate the sum over a rolling window"""
-    data: pl.Series = feature.df["data"]
+    df: pl.DataFrame = _rolling_frame(feature)
+    data: pl.Series = df["data"]
     x: pl.Expr = pl.col("data")
-    if data.dtype in (pl.Float32, pl.Float64) and 0 < window <= len(data):
+    if data.dtype == pl.Float64 and 0 < window <= len(data):
         # Unit weights make Polars sum each window independently of earlier rounding errors.
-        result: pl.Expr = x.cast(pl.Float64).fill_null(0.0).rolling_sum(window, weights=[1.0] * window)
+        result: pl.Expr = x.fill_null(0.0).rolling_sum(window, weights=[1.0] * window)
         if data.null_count():
             # Weighted rolling sums require non-null input. Restore incomplete windows.
             count: pl.Expr = x.is_not_null().cast(pl.UInt32).rolling_sum(window)
             result = pl.when(count == window).then(result)
-        result = result.cast(data.dtype)
     else:
         result = x.rolling_sum(window)
 
-    return DataProxy(feature.df.select("datetime", "vt_symbol", result.over("vt_symbol").alias("data")))
+    return DataProxy(df.select("datetime", "vt_symbol", result.over("vt_symbol").alias("data")))
 
 
 def ts_mean(feature: DataProxy, window: int) -> DataProxy:
@@ -128,7 +136,7 @@ def ts_slope(feature: DataProxy, window: int) -> DataProxy:
         for j in range(window)
     ], start=pl.lit(0))
 
-    df: pl.DataFrame = feature.df.with_columns([
+    df: pl.DataFrame = _rolling_frame(feature).with_columns([
         pl.col("data").rolling_sum(window, min_samples=window).over("vt_symbol").alias("sum_y"),
         sum_xy_expr.over("vt_symbol").alias("sum_xy")
     ])
@@ -143,7 +151,7 @@ def ts_slope(feature: DataProxy, window: int) -> DataProxy:
 
 def ts_quantile(feature: DataProxy, window: int, quantile: float) -> DataProxy:
     """Calculate the quantile value over a rolling window"""
-    df: pl.DataFrame = feature.df.select(
+    df: pl.DataFrame = _rolling_frame(feature).select(
         pl.col("datetime"),
         pl.col("vt_symbol"),
         pl.col("data")
@@ -171,7 +179,7 @@ def ts_rsquare(feature: DataProxy, window: int) -> DataProxy:
         for j in range(window)
     ], start=pl.lit(0))
 
-    df: pl.DataFrame = feature.df.with_columns([
+    df: pl.DataFrame = _rolling_frame(feature).with_columns([
         pl.col("data").rolling_sum(window, min_samples=window).over("vt_symbol").alias("sum_y"),
         pl.col("data").rolling_var(window, min_samples=window, ddof=0).over("vt_symbol").alias("var_y"),
         sum_xy_expr.over("vt_symbol").alias("sum_xy")
@@ -218,7 +226,7 @@ def ts_resi(feature: DataProxy, window: int) -> DataProxy:
         for j in range(window)
     ], start=pl.lit(0))
 
-    df: pl.DataFrame = feature.df.with_columns([
+    df: pl.DataFrame = _rolling_frame(feature).with_columns([
         pl.col("data").rolling_sum(window, min_samples=window).over("vt_symbol").alias("sum_y"),
         sum_xy_expr.over("vt_symbol").alias("sum_xy")
     ])
@@ -246,7 +254,7 @@ def ts_resi(feature: DataProxy, window: int) -> DataProxy:
 def ts_corr(feature1: DataProxy, feature2: DataProxy, window: int) -> DataProxy:
     """Calculate the correlation between two features over a rolling window"""
     std_atol: float = 2e-5
-    df_merged: pl.DataFrame = feature1.df.join(feature2.df, on=["datetime", "vt_symbol"])
+    df_merged: pl.DataFrame = _rolling_frame(feature1).join(_rolling_frame(feature2), on=["datetime", "vt_symbol"])
 
     df_merged = df_merged.with_columns(
         [
@@ -372,8 +380,6 @@ def ts_cov(feature1: DataProxy, feature2: DataProxy, window: int) -> DataProxy:
     )
     if window == 1:
         result = pl.lit(None, dtype=pl.Float64)
-    if feature1.df["data"].dtype == feature2.df["data"].dtype == pl.Float32:
-        result = result.cast(pl.Float32)
     return DataProxy(centered.select(*keys, result.alias("data")))
 
 
@@ -386,7 +392,7 @@ def ts_decay_linear(feature: DataProxy, window: int) -> DataProxy:
         return float((s * weights).sum() / denominator)
 
     feature = _cast_integer_to_float(feature)
-    df: pl.DataFrame = feature.df.select(
+    df: pl.DataFrame = _rolling_frame(feature).select(
         pl.col("datetime"),
         pl.col("vt_symbol"),
         pl.col("data").rolling_map(lambda s: decay_func(s), window).over("vt_symbol")
@@ -396,7 +402,7 @@ def ts_decay_linear(feature: DataProxy, window: int) -> DataProxy:
 
 def ts_product(feature: DataProxy, window: int) -> DataProxy:
     """Calculate the product over a rolling window"""
-    df: pl.DataFrame = feature.df.select(
+    df: pl.DataFrame = _rolling_frame(feature).select(
         pl.col("datetime"),
         pl.col("vt_symbol"),
         pl.col("data").rolling_map(lambda s: s.product(), window).over("vt_symbol")
@@ -424,7 +430,7 @@ def _rolling_by_symbol(
     Mirrors Polars 1.26 rolling_map semantics with per-symbol NumPy windows.
     Unsupported dtypes fall back to _rolling_map_fallback(min_samples=1).
     """
-    source_df: pl.DataFrame = feature.df
+    source_df: pl.DataFrame = _rolling_frame(feature)
     if source_df.height == 0:
         return DataProxy(source_df.select(["datetime", "vt_symbol", "data"]))
 
@@ -502,35 +508,13 @@ def _rolling_by_symbol(
         result_values[row_index] = local_values
         result_null[row_index] = local_null
 
-    # Map null flags to Polars null and cast to the input dtype
-    if _is_integer_rolling_dtype(data_dtype):
-        value_expr: pl.Expr = (
-            pl.when(pl.col("roll_null") | pl.col("roll_value").is_nan())
-            .then(pl.lit(None, dtype=pl.Float64))
-            .otherwise(pl.col("roll_value"))
-            .cast(data_dtype)
-        )
-    else:
-        if data_dtype == pl.Float32:
-            value_expr = (
-                pl.when(pl.col("roll_null"))
-                .then(pl.lit(None, dtype=pl.Float32))
-                .otherwise(pl.col("roll_value").cast(pl.Float32))
-            )
-        else:
-            value_expr = (
-                pl.when(pl.col("roll_null"))
-                .then(pl.lit(None, dtype=pl.Float64))
-                .otherwise(pl.col("roll_value"))
-            )
-
     result_df: pl.DataFrame = source_df.select(["datetime", "vt_symbol"]).with_columns(
         pl.Series("roll_value", result_values),
         pl.Series("roll_null", result_null),
     ).select(
         pl.col("datetime"),
         pl.col("vt_symbol"),
-        value_expr.alias("data"),
+        pl.when(~pl.col("roll_null")).then(pl.col("roll_value")).alias("data"),
     )
     return DataProxy(result_df)
 
@@ -547,7 +531,7 @@ def _rolling_full_window_by_symbol(
     First window-1 rows are null. Any Polars null in a full window yields null.
     Does not change mean/std helper semantics.
     """
-    source_df: pl.DataFrame = feature.df
+    source_df: pl.DataFrame = _rolling_frame(feature)
     if source_df.height == 0:
         return DataProxy(source_df.select(["datetime", "vt_symbol", "data"]))
 
@@ -767,18 +751,7 @@ def _reduce_std_slice(values: object) -> float:
 def _is_fast_rolling_dtype(dtype: pl.DataType) -> bool:
     """Return whether dtype uses the vectorized rolling path."""
     return dtype in {
-        pl.Float32,
         pl.Float64,
-        pl.Int32,
-        pl.Int64,
-        pl.UInt32,
-        pl.UInt64,
-    }
-
-
-def _is_integer_rolling_dtype(dtype: pl.DataType) -> bool:
-    """Return whether dtype needs integer cast-back semantics."""
-    return dtype in {
         pl.Int32,
         pl.Int64,
         pl.UInt32,
