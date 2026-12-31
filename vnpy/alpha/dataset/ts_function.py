@@ -77,12 +77,20 @@ def ts_rank(feature: DataProxy, window: int) -> DataProxy:
 
 def ts_sum(feature: DataProxy, window: int) -> DataProxy:
     """Calculate the sum over a rolling window"""
-    df: pl.DataFrame = feature.df.select(
-        pl.col("datetime"),
-        pl.col("vt_symbol"),
-        pl.col("data").rolling_sum(window).over("vt_symbol")
-    )
-    return DataProxy(df)
+    data: pl.Series = feature.df["data"]
+    x: pl.Expr = pl.col("data")
+    if data.dtype in (pl.Float32, pl.Float64) and 0 < window <= len(data):
+        # Unit weights make Polars sum each window independently of earlier rounding errors.
+        result: pl.Expr = x.cast(pl.Float64).fill_null(0.0).rolling_sum(window, weights=[1.0] * window)
+        if data.null_count():
+            # Weighted rolling sums require non-null input. Restore incomplete windows.
+            count: pl.Expr = x.is_not_null().cast(pl.UInt32).rolling_sum(window)
+            result = pl.when(count == window).then(result)
+        result = result.cast(data.dtype)
+    else:
+        result = x.rolling_sum(window)
+
+    return DataProxy(feature.df.select("datetime", "vt_symbol", result.over("vt_symbol").alias("data")))
 
 
 def ts_mean(feature: DataProxy, window: int) -> DataProxy:

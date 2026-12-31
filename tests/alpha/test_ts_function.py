@@ -14,8 +14,49 @@ from vnpy.alpha.dataset.ts_function import (
     ts_quantile,
     ts_rank,
     ts_std,
+    ts_sum,
 )
 from vnpy.alpha.dataset.utility import DataProxy, calculate_by_expression
+
+
+def test_ts_sum_excludes_values_outside_the_window() -> None:
+    history = [1e10 + 0.1, 3e9 + 0.3, 1e10 + 0.1, 2e9 + 0.2, 2e9 + 0.2]
+    df = pl.DataFrame({
+        "datetime": list(range(11)),
+        "vt_symbol": ["A"] * 11,
+        "volume": history + [0.0] * 5 + [1.0],
+    })
+
+    result = ts_sum(DataProxy(df), 5).df["data"]
+
+    # A residual in the zero window is amplified by the VSUM denominator of 1e-12.
+    assert result.tail(2).to_list() == [0.0, 1.0]
+
+
+def test_ts_sum_requires_complete_windows_by_symbol() -> None:
+    df = pl.DataFrame({
+        "datetime": [0, 0, 1, 1, 2, 2, 3, 3],
+        "vt_symbol": ["A", "B"] * 4,
+        "value": pl.Series([1, 10, None, 20, 3, 30, 4, 40], dtype=pl.Float32),
+    })
+
+    result = ts_sum(DataProxy(df), 2).df["data"]
+
+    assert result.dtype == pl.Float32
+    assert result.to_list() == [None, None, None, 30.0, None, 50.0, 7.0, 70.0]
+
+
+def test_ts_sum_preserves_large_integers() -> None:
+    df = pl.DataFrame({
+        "datetime": [0, 1],
+        "vt_symbol": ["A", "A"],
+        "value": [2**53, 1],
+    })
+
+    result = ts_sum(DataProxy(df), 2).df["data"]
+
+    assert result.dtype == pl.Int64
+    assert result.to_list() == [None, 2**53 + 1]
 
 
 def test_ts_corr_ignores_non_finite_values() -> None:
