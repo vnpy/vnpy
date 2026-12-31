@@ -341,14 +341,16 @@ def query_by_time(df: pl.DataFrame, start: datetime | str = "", end: datetime | 
     return df.sort(["datetime", "vt_symbol"])
 
 
-# DataFrame used by feature calculation in a worker process
+# Keep the original frame for labels and native Polars expressions.
 worker_df: pl.DataFrame = pl.DataFrame()
+worker_feature_df: pl.DataFrame | None = None
 
 
 def init_feature_worker(df: pl.DataFrame, function_modules: dict[str, str | None]) -> None:
     """Store the DataFrame and defer custom imports until an expression calls the function."""
-    global worker_df
+    global worker_df, worker_feature_df
     worker_df = df
+    worker_feature_df = None
 
     for name, module in function_modules.items():
         EXPRESSION_FUNCTIONS[name] = partial(_call_worker_function, module, name)
@@ -370,7 +372,21 @@ def calculate_worker_feature(args: tuple[str, str | pl.expr.expr.Expr]) -> pl.Se
     expression: str | pl.expr.expr.Expr
     name, expression = args
 
-    return calculate_feature((worker_df, name, expression))
+    if name == "label" or not isinstance(expression, str):
+        return calculate_feature((worker_df, name, expression))
+
+    # Round market data once per worker, before evaluating daily expressions.
+    global worker_feature_df
+    if worker_feature_df is None:
+        worker_feature_df = worker_df.with_columns(
+            pl.col(column).cast(pl.Float32)
+            for column in ("open", "high", "low", "close", "volume", "vwap")
+            if column in worker_df.columns and worker_df[column].dtype.is_numeric()
+        )
+
+    # Keep rolling intermediates at full precision until the expression is complete.
+    result = calculate_feature((worker_feature_df, name, expression))
+    return result.cast(pl.Float32) if result.dtype == pl.Float64 else result
 
 
 def calculate_feature(args: tuple[pl.DataFrame, str, str | pl.expr.expr.Expr]) -> pl.Series:

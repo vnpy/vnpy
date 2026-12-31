@@ -5,7 +5,7 @@ import polars as pl
 import pytest
 
 from vnpy.alpha import AlphaDataset, register_functions
-from vnpy.alpha.dataset.utility import EXPRESSION_FUNCTIONS, DataProxy
+from vnpy.alpha.dataset.utility import EXPRESSION_FUNCTIONS, DataProxy, calculate_by_expression
 
 
 def make_dataset() -> AlphaDataset:
@@ -47,6 +47,31 @@ def test_features_and_label_share_worker() -> None:
 
     assert dataset.raw_df.columns == ["datetime", "vt_symbol", "factor", "label"]
     assert dataset.raw_df.select("factor", "label").row(0) == (6.0, 4.0)
+
+
+def test_string_feature_precision() -> None:
+    dataset = make_dataset()
+    dataset.df = pl.DataFrame({
+        "datetime": [0, 1],
+        "vt_symbol": ["A", "A"],
+        "close": [16777216.0, 1.00000001],
+        "open": [1.0, 1.0],
+    })
+    # Float32 rounds the last close to 1 and would round 2**24 + 1 back to 2**24.
+    dataset.add_feature("delta", "ts_sum(close, 2) - ts_delay(close, 1)")
+    dataset.add_feature("up", "close > open")
+    dataset.add_feature("native", pl.col("close") - pl.col("open"))
+    dataset.set_label("close - open")
+    dataset.prepare_data(max_workers=1)
+
+    result = dataset.result_df
+    assert result.select(dataset.df.columns).equals(dataset.df)
+    assert result["delta"].equals(pl.Series([None, 1.0], dtype=pl.Float32), check_dtypes=True)
+    assert result["up"].equals(pl.Series([1, 0], dtype=pl.Int32), check_dtypes=True)
+    expected = dataset.df["close"] - dataset.df["open"]
+    assert result["label"].equals(expected, check_dtypes=True)
+    assert result["native"].equals(expected, check_dtypes=True)
+    assert calculate_by_expression(dataset.df, "close - open")["data"].equals(expected, check_dtypes=True)
 
 
 def _double(value: DataProxy) -> DataProxy:
