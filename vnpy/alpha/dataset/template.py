@@ -272,15 +272,11 @@ class AlphaDataset:
         label_df.set_index(["datetime", "vt_symbol"], inplace=True)
         label_s: pd.Series = label_df["label"]
 
-        # Extract price
-        price_df: pd.DataFrame = result_df.select(["datetime", "vt_symbol", "close"]).to_pandas()
-        price_df = price_df.pivot(index="datetime", columns="vt_symbol", values="close")
-
         # Merge data
         clean_data: pd.DataFrame = prepare_factor_data(
             feature_s,
             label_s,
-            price_df,
+            self._get_performance_prices(start, end),
             quantiles=10,
         )
 
@@ -308,15 +304,11 @@ class AlphaDataset:
         label_df.set_index(["datetime", "vt_symbol"], inplace=True)
         label_s: pd.Series = label_df["label"]
 
-        # Extract price
-        price_df: pd.DataFrame = df.select(["datetime", "vt_symbol", "close"]).to_pandas()
-        price_df = price_df.pivot(index="datetime", columns="vt_symbol", values="close")
-
         # Merge data
         clean_data: pd.DataFrame = prepare_factor_data(
             signal_s,
             label_s,
-            price_df,
+            self._get_performance_prices(start, end),
             max_loss=1.0,
             quantiles=10
         )
@@ -324,6 +316,17 @@ class AlphaDataset:
         # Perform analysis
         metrics = compute_factor_metrics(clean_data, self.label_expression)
         create_full_tear_sheet(metrics, "Signal").show()
+
+    def _get_performance_prices(self, start: datetime, end: datetime) -> pd.DataFrame:
+        """Include the next available close for the final session's 1D return."""
+        dt = pl.col("datetime")
+        next_session = dt.filter(dt > end).min()
+        prices = (
+            self.result_df.select("datetime", "vt_symbol", "close")
+            .filter(dt.is_between(start, end) | (dt == next_session))
+            .to_pandas()
+        )
+        return prices.pivot(index="datetime", columns="vt_symbol", values="close")
 
 
 def query_by_time(df: pl.DataFrame, start: datetime | str = "", end: datetime | str = "") -> pl.DataFrame:
