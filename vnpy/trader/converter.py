@@ -193,7 +193,7 @@ class PositionHolding:
         """
         Split an SHFE or INE close into close-today and close-yesterday orders.
         """
-        if req.offset == Offset.OPEN:
+        if req.offset in {Offset.OPEN, Offset.CLOSETODAY, Offset.CLOSEYESTERDAY}:
             return [req]
 
         if req.direction == Direction.LONG:
