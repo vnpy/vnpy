@@ -112,6 +112,7 @@ def prepare_factor_data(
 
     label_copy = label.copy()
     label_copy.index = label_copy.index.set_names(["date", "asset"])
+    label_copy = label_copy[np.isfinite(label_copy)]
     label_copy.name = "label"
 
     one_day = _compute_1d_forward_returns(factor_copy, prices, filter_zscore)
@@ -608,6 +609,7 @@ def _compute_1d_forward_returns(
     price_panel = prices.reindex(columns=asset_names)
     filled_prices = price_panel.ffill()
     period_returns = filled_prices.pct_change(1, fill_method=None)
+    period_returns = period_returns.mask(~np.isfinite(period_returns.to_numpy()))
     forward_returns = period_returns.shift(-1)
 
     if filter_zscore is not None:
@@ -620,6 +622,7 @@ def _compute_1d_forward_returns(
     one_day = cast(pd.Series, forward_returns.stack())
     one_day.index.names = ["date", "asset"]
     one_day = one_day.reindex(factor.index)
+    one_day = cast(pd.Series, one_day[np.isfinite(one_day)])
     one_day.name = "1D"
     return one_day
 
