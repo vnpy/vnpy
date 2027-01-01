@@ -84,10 +84,15 @@ def quesval(threshold: float, feature1: DataProxy, feature2: DataProxy | float |
     else:
         df_merged = df_merged.with_columns(pl.lit(feature3).alias("data_false"))
 
+    condition: pl.Expr = pl.col("data")
+    valid: pl.Expr = condition.is_not_null() & (~condition.is_nan())
+
     df: pl.DataFrame = df_merged.with_columns(
-        pl.when(threshold < pl.col("data"))
+        pl.when(valid & (threshold < condition))
         .then(pl.col("data_true"))
-        .otherwise(pl.col("data_false"))
+        .when(valid)
+        .then(pl.col("data_false"))
+        .otherwise(pl.lit(None))
         .alias("data")
     ).select(["datetime", "vt_symbol", "data"])
 
@@ -108,10 +113,21 @@ def quesval2(threshold: DataProxy, feature1: DataProxy, feature2: DataProxy | fl
     else:
         df_merged = df_merged.with_columns(pl.lit(feature3).alias("data_false"))
 
+    cond_left: pl.Expr = pl.col("data")
+    cond_right: pl.Expr = pl.col("data_cond")
+    valid: pl.Expr = (
+        cond_left.is_not_null()
+        & (~cond_left.is_nan())
+        & cond_right.is_not_null()
+        & (~cond_right.is_nan())
+    )
+
     df: pl.DataFrame = df_merged.with_columns(
-        pl.when(pl.col("data") < pl.col("data_cond"))
+        pl.when(valid & (cond_left < cond_right))
         .then(pl.col("data_true"))
-        .otherwise(pl.col("data_false"))
+        .when(valid)
+        .then(pl.col("data_false"))
+        .otherwise(pl.lit(None))
         .alias("data")
     ).select(["datetime", "vt_symbol", "data"])
 
